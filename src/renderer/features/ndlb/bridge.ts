@@ -468,8 +468,11 @@ export const fetchRemixes = async (
 
 export interface MixItem {
     channel?: string;
+    created?: string;
     durationSec?: number;
     id?: string;
+    source?: string;
+    tags?: string[];
     thumbnail?: string;
     title?: string;
     url?: string;
@@ -488,9 +491,9 @@ export const fetchMixes = async (
     target: BridgeTarget,
     q: string,
     limit = 12,
-    opts?: { signal?: AbortSignal },
+    opts?: { signal?: AbortSignal; source?: 'mixcloud' | 'youtube' },
 ): Promise<MixesResponse> => {
-    const params = new URLSearchParams({ limit: String(limit), q });
+    const params = new URLSearchParams({ limit: String(limit), q, source: opts?.source || 'youtube' });
 
     const res = await fetch(`${target.baseUrl}/mixes?${params.toString()}`, {
         headers: authHeaders(target),

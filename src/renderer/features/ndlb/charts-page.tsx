@@ -67,6 +67,13 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
         ],
     },
     {
+        group: 'Traxsource',
+        items: [
+            { key: 'traxsource-top', label: 'Traxsource Top 100' },
+            { key: 'traxsource-preorders', label: 'Traxsource Pre-orders' },
+        ],
+    },
+    {
         group: 'Spotify (kworb)',
         items: [
             { key: 'spotify-global', label: 'Spotify Global' },
@@ -96,6 +103,7 @@ const DiscoverChartsPage = () => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [genre, setGenre] = useState('all');
+    const [mixSource, setMixSource] = useState<'mixcloud' | 'youtube'>('youtube');
     const [expanded, setExpanded] = useState<null | string>(null);
     const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
     const busy = useRef<Record<string, boolean>>({});
@@ -137,11 +145,19 @@ const DiscoverChartsPage = () => {
         queryFn: ({ signal }) =>
             fetchMixes(
                 target as BridgeTarget,
-                `${genreLabel.replace(/^Spotify\s+/, '').replace(/\s+Weekly$/, '')} mix ${new Date().getFullYear()}`,
+                `${(() => {
+                    const base = genreLabel
+                        .replace(/^Spotify\s+/, '')
+                        .replace(/^Traxsource\s+/, '')
+                        .replace(/\s+Weekly$/, '')
+                        .replace(/\s+Pre-orders$/, '')
+                        .replace(/\s+Top 100$/, '');
+                    return base === '' || base === 'Top 100' ? 'house' : base;
+                })()} mix ${new Date().getFullYear()}`,
                 8,
-                { signal },
+                { signal, source: mixSource },
             ),
-        queryKey: ['ndlb', 'mixes', target?.baseUrl, genre],
+        queryKey: ['ndlb', 'mixes', target?.baseUrl, genre, mixSource],
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
@@ -330,7 +346,9 @@ const DiscoverChartsPage = () => {
                             ? `Deezer playlist “${charts.playlist.title}” · ${charts.playlist.nbTracks ?? ''} tracks`
                             : charts?.source === 'kworb-spotify'
                               ? 'kworb.net / Spotify chart'
-                              : 'Deezer chart'}
+                              : charts?.source === 'traxsource'
+                                ? 'traxsource.com chart · Android-UA fetch'
+                                : 'Deezer chart'}
                         {charts?.count ? ` · ${charts.count} tracks` : ''}
                     </span>
                 </div>
@@ -403,8 +421,27 @@ const DiscoverChartsPage = () => {
                 <div className={styles.sectionTitle}>
                     <span>Full mixes</span>
                     <span className={styles.source}>
-                        {genreLabel} · YouTube · 10 min+ · via mixlane
+                        {genreLabel} ·{' '}
+                        {mixSource === 'youtube'
+                            ? 'YouTube · 10 min+ · via mixlane'
+                            : 'Mixcloud · DJ mixes · play count'}
                     </span>
+                    <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+                        <button
+                            className={mixSource === 'youtube' ? styles.chipActive : styles.chip}
+                            onClick={() => setMixSource('youtube')}
+                            type="button"
+                        >
+                            YouTube
+                        </button>
+                        <button
+                            className={mixSource === 'mixcloud' ? styles.chipActive : styles.chip}
+                            onClick={() => setMixSource('mixcloud')}
+                            type="button"
+                        >
+                            Mixcloud
+                        </button>
+                    </div>
                 </div>
                 {mixesQuery.isLoading ? (
                     <Spinner container size={22} />
@@ -440,7 +477,13 @@ const DiscoverChartsPage = () => {
                                 ) : null}
                                 <div className={styles.mixTitle}>{mix.title}</div>
                                 <div className={styles.mixMeta}>
-                                    {[mix.channel, formatDur(mix.durationSec)].filter(Boolean).join(' · ')}
+                                    {[
+                                        mix.channel,
+                                        formatDur(mix.durationSec),
+                                        mix.views ? `${mix.views} plays` : '',
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
                                 </div>
                             </a>
                         ))}
