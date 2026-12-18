@@ -15,18 +15,25 @@ let currentStop: (() => void) | null = null;
 
 export const PreviewButton = ({
     lazy,
+    maxSeconds,
     title,
     url,
 }: {
     lazy?: () => Promise<null | string>;
+    maxSeconds?: number;
     title?: string;
     url?: string;
 }) => {
     const [playing, setPlaying] = useState(false);
     const mine = useRef<HTMLAudioElement | null>(null);
+    const timer = useRef<number | null>(null);
     const stopMine = useCallback(() => {
         const audio = mine.current;
 
+        if (timer.current !== null) {
+            window.clearTimeout(timer.current);
+            timer.current = null;
+        }
         if (audio) {
             audio.pause();
         }
@@ -40,6 +47,10 @@ export const PreviewButton = ({
 
     useEffect(() => {
         return () => {
+            if (timer.current !== null) {
+                window.clearTimeout(timer.current);
+                timer.current = null;
+            }
             const audio = mine.current;
 
             if (audio) {
@@ -69,6 +80,10 @@ export const PreviewButton = ({
         currentStop = stopMine;
         audio.onended = () => stopMine();
         audio.onerror = () => stopMine();
+        if (maxSeconds && maxSeconds > 0) {
+            // library previews are the full track stream (64 kbps mp3): stop at 30 s client-side
+            timer.current = window.setTimeout(() => stopMine(), maxSeconds * 1000);
+        }
         audio
             .play()
             .then(() => setPlaying(true))

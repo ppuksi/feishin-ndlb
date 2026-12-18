@@ -335,6 +335,25 @@ export interface DiscoverTopSong {
     title: string;
 }
 
+/** GET /libpreview?id= — own-library 30 s preview: Navidrome mp3 64 kbps stream URL. */
+export const fetchLibPreview = async (
+    target: BridgeTarget,
+    songId: string,
+): Promise<null | string> => {
+    const params = new URLSearchParams({ id: songId });
+
+    const res = await fetch(`${target.baseUrl}/libpreview?${params.toString()}`, {
+        headers: authHeaders(target),
+    });
+    const data = (await res.json().catch(() => null)) as { url?: string } | null;
+
+    if (!res.ok) {
+        return null;
+    }
+
+    return data?.url || null;
+};
+
 /** GET /preview?deezerId= — fresh signed 30 s preview URL (Deezer URLs expire in ~15 min). */
 export const fetchFreshPreview = async (
     target: BridgeTarget,
@@ -363,6 +382,7 @@ export interface ChartItem {
     owned?: boolean;
     preview?: string;
     rank?: number;
+    songId?: string;
     title: string;
 }
 

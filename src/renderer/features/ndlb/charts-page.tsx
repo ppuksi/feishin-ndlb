@@ -21,6 +21,7 @@ import {
     type ChartItem,
     fetchCharts,
     fetchFreshPreview,
+    fetchLibPreview,
     fetchMixes,
     fetchRemixes,
     loadBridgeTarget,
@@ -63,6 +64,15 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
             { key: 'drum-and-bass', label: 'Drum & Bass' },
             { key: 'dubstep', label: 'Dubstep' },
             { key: 'hardcore', label: 'Hardcore' },
+        ],
+    },
+    {
+        group: 'Spotify (kworb)',
+        items: [
+            { key: 'spotify-global', label: 'Spotify Global' },
+            { key: 'spotify-global-weekly', label: 'Spotify Global Weekly' },
+            { key: 'spotify-finland', label: 'Spotify Finland' },
+            { key: 'spotify-finland-weekly', label: 'Spotify Finland Weekly' },
         ],
     },
 ];
@@ -125,7 +135,12 @@ const DiscoverChartsPage = () => {
     const mixesQuery = useQuery({
         enabled: !!target && !!server && server.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) =>
-            fetchMixes(target as BridgeTarget, `${genreLabel} mix ${new Date().getFullYear()}`, 8, { signal }),
+            fetchMixes(
+                target as BridgeTarget,
+                `${genreLabel.replace(/^Spotify\s+/, '').replace(/\s+Weekly$/, '')} mix ${new Date().getFullYear()}`,
+                8,
+                { signal },
+            ),
         queryKey: ['ndlb', 'mixes', target?.baseUrl, genre],
         retry: 1,
         staleTime: 30 * 60 * 1000,
@@ -217,7 +232,7 @@ const DiscoverChartsPage = () => {
 
     const renderRow = (
         key: string,
-        row: { album?: string; artist?: string; cover?: string; deezerId?: string; owned?: boolean; preview?: string; rank?: number; title: string },
+        row: { album?: string; artist?: string; cover?: string; deezerId?: string; owned?: boolean; preview?: string; rank?: number; songId?: string; title: string },
         opts?: { sub?: boolean },
     ) => {
         const state = rowStates[key];
@@ -247,10 +262,15 @@ const DiscoverChartsPage = () => {
                 </div>
                 <PreviewButton
                     lazy={
-                        row.deezerId && target
-                            ? () => fetchFreshPreview(target, row.deezerId as string)
+                        target
+                            ? row.deezerId
+                                ? () => fetchFreshPreview(target, row.deezerId as string)
+                                : row.songId
+                                  ? () => fetchLibPreview(target, row.songId as string)
+                                  : undefined
                             : undefined
                     }
+                    maxSeconds={row.deezerId ? undefined : 30}
                     title={row.title}
                     url={row.preview}
                 />
@@ -306,7 +326,9 @@ const DiscoverChartsPage = () => {
                     <span className={styles.source}>
                         {charts?.source === 'deezer-playlist' && charts.playlist
                             ? `Deezer playlist “${charts.playlist.title}” · ${charts.playlist.nbTracks ?? ''} tracks`
-                            : 'Deezer chart'}
+                            : charts?.source === 'kworb-spotify'
+                              ? 'kworb.net / Spotify chart'
+                              : 'Deezer chart'}
                         {charts?.count ? ` · ${charts.count} tracks` : ''}
                     </span>
                 </div>
