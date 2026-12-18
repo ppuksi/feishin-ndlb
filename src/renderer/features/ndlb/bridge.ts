@@ -10,6 +10,11 @@
  * is `null` because the app loads from file://). A request with neither is refused with 403.
  */
 
+export interface BridgeTarget {
+    baseUrl: string;
+    token?: string;
+}
+
 export interface MissingAlbum {
     cover?: string;
     id?: number;
@@ -27,8 +32,8 @@ export interface MissingResponse {
     artistMbid?: null | string;
     held?: { title?: string; year?: string }[];
     hint?: string;
-    monitored?: boolean;
     missing?: MissingAlbum[];
+    monitored?: boolean;
     owned?: number;
 }
 
@@ -38,14 +43,9 @@ export interface NdlbConfig {
     token?: string;
 }
 
-export interface BridgeTarget {
-    baseUrl: string;
-    token?: string;
-}
-
 const SETTINGS_KEY = 'ndlb';
 
-export const deriveBridgeUrl = (serverUrl: string | undefined): string | null => {
+export const deriveBridgeUrl = (serverUrl: string | undefined): null | string => {
     if (!serverUrl) {
         return null;
     }
@@ -73,7 +73,9 @@ export const loadBridgeTarget = async (
 
     if (!stored) {
         try {
-            stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || 'null') as NdlbConfig | null;
+            stored = JSON.parse(
+                window.localStorage.getItem(SETTINGS_KEY) || 'null',
+            ) as NdlbConfig | null;
         } catch {
             stored = null;
         }
@@ -153,9 +155,11 @@ export const requestMissingAlbum = async (
         method: 'POST',
     });
 
-    const data = (await res.json().catch(() => null)) as
-        | { albumId?: number; error?: string; requested?: string }
-        | null;
+    const data = (await res.json().catch(() => null)) as null | {
+        albumId?: number;
+        error?: string;
+        requested?: string;
+    };
 
     if (!res.ok) {
         throw new Error(data?.error || `bridge ${res.status}`);
@@ -225,7 +229,7 @@ export interface DiscoverArtistRow {
     albumCount: number;
     artistId: null | string;
     comment?: string;
-    matchedBy?: null | 'mbid' | 'name';
+    matchedBy?: 'mbid' | 'name' | null;
     mbid: string;
     name: string;
     owned: boolean;
@@ -316,7 +320,7 @@ export const requestArtist = async (
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
-    let data: (RequestArtistResponse & { error?: string }) | null;
+    let data: null | (RequestArtistResponse & { error?: string });
 
     try {
         res = await fetch(`${target.baseUrl}/request-artist`, {
@@ -329,8 +333,8 @@ export const requestArtist = async (
             signal: controller.signal,
         });
         data = (await res.json().catch(() => null)) as
-            | (RequestArtistResponse & { error?: string })
-            | null;
+            | null
+            | (RequestArtistResponse & { error?: string });
     } catch (err) {
         throw new Error(
             err instanceof Error && err.name === 'AbortError'
@@ -358,4 +362,95 @@ export const coverArtUrl = (album: MissingAlbum): string | undefined => {
     }
 
     return undefined;
+};
+
+export interface TrackRequestResponse {
+    already?: boolean;
+    artist?: string;
+    candidates?: number;
+    error?: null | string;
+    id?: string;
+    path?: null | string;
+    responses?: number;
+    status?:
+        | 'done'
+        | 'downloading'
+        | 'failed'
+        | 'interrupted'
+        | 'lane_unhealthy'
+        | 'not_found'
+        | 'queued'
+        | 'searching';
+    title?: string;
+}
+
+/**
+ * POST /track {artist,title} -> the bridge proxies to the Soulseek tracklane.
+ *
+ * 202 = job accepted (poll fetchTrackJob until a terminal status); 200 = a terminal status
+ * already (e.g. `done` + `already: true` when the single is in the library); 503 = the lane is
+ * unconnectable (its Soulseek port-forward is down - NOT "the song is not there"); 502 =
+ * tracklane / the guest is down. A 503 throws with the lane's own error text.
+ */
+export const requestTrack = async (
+    target: BridgeTarget,
+    artist: string,
+    title: string,
+    timeoutMs = 30000,
+): Promise<TrackRequestResponse> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    let res: Response;
+    let data: null | (TrackRequestResponse & { error?: string });
+
+    try {
+        res = await fetch(`${target.baseUrl}/track`, {
+            body: JSON.stringify({ artist, title }),
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders(target),
+            },
+            method: 'POST',
+            signal: controller.signal,
+        });
+        data = (await res.json().catch(() => null)) as
+            | null
+            | (TrackRequestResponse & { error?: string });
+    } catch (err) {
+        throw new Error(
+            err instanceof Error && err.name === 'AbortError'
+                ? 'bridge request timed out'
+                : 'bridge unreachable',
+        );
+    } finally {
+        window.clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+/** GET /track/<job id> -> the job's current state. A 200 can itself be `lane_unhealthy`. */
+export const fetchTrackJob = async (
+    target: BridgeTarget,
+    id: string,
+): Promise<TrackRequestResponse> => {
+    const res = await fetch(`${target.baseUrl}/track/${encodeURIComponent(id)}`, {
+        headers: authHeaders(target),
+    });
+
+    const data = (await res.json().catch(() => null)) as
+        | null
+        | (TrackRequestResponse & { error?: string });
+
+    // a 503 carries the lane's own error text ("slskd is unconnectable ...") - surface that
+    // instead of a bare status code
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
 };
