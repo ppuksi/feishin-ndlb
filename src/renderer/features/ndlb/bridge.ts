@@ -5,8 +5,9 @@
  * electron-store under the key `ndlb` ({ baseUrl?, token?, enabled? }); when no baseUrl is
  * configured it falls back to the current Navidrome host on port 8687.
  *
- * POST /request is guarded by the bridge (Origin allowlist + optional X-NDLB-Token header);
- * the token is how a non-browser client authenticates.
+ * POST /request is guarded by the bridge: an allowlisted Origin (the Navidrome panel origins)
+ * OR the X-NDLB-Token header (a non-browser client, which is what this renderer is: its Origin
+ * is `null` because the app loads from file://). A request with neither is refused with 403.
  */
 
 export interface MissingAlbum {
@@ -52,7 +53,8 @@ export const deriveBridgeUrl = (serverUrl: string | undefined): string | null =>
     try {
         const url = new URL(serverUrl);
 
-        return `${url.protocol}//${url.hostname}:8687`;
+        // the bridge is plain HTTP on the LAN whatever scheme the music server uses
+        return `http://${url.hostname}:8687`;
     } catch {
         return null;
     }
@@ -136,7 +138,7 @@ export const requestMissingAlbum = async (
 };
 
 export const coverArtUrl = (album: MissingAlbum): string | undefined => {
-    if (album.cover) {
+    if (album.cover && /^https?:\/\//i.test(album.cover)) {
         return album.cover;
     }
 

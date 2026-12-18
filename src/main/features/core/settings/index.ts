@@ -136,7 +136,18 @@ ipcMain.handle('settings-get', (_event, data: { property: string }) => {
     return store.get(`${data.property}`);
 });
 
+// ndlb fork: an upstream self-update would overwrite the fork, so the internal updater is
+// pinned off in main. Renderer writes of this key (settings UI toggle, settings sync) are
+// ignored and the value is forced back to true.
+const ND_DISABLE_AUTO_UPDATES = 'disable_auto_updates';
+
 ipcMain.on('settings-set', (__event, data: { property: string; value: any }) => {
+    if (data.property === ND_DISABLE_AUTO_UPDATES) {
+        store.set(ND_DISABLE_AUTO_UPDATES, true);
+
+        return;
+    }
+
     if (data.value === undefined) {
         store.delete(data.property);
     } else {
@@ -145,6 +156,12 @@ ipcMain.on('settings-set', (__event, data: { property: string; value: any }) => 
 });
 
 ipcMain.handle('settings-set-sync', (__event, data: { property: string; value: any }) => {
+    if (data.property === ND_DISABLE_AUTO_UPDATES) {
+        store.set(ND_DISABLE_AUTO_UPDATES, true);
+
+        return;
+    }
+
     if (data.value === null) {
         store.delete(data.property);
     } else {

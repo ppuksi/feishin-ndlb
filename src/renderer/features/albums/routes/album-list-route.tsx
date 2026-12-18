@@ -73,14 +73,16 @@ const AlbumListRoute = () => {
             <ListContext.Provider value={providerValue}>
                 <AlbumListHeader />
                 <ListWithSidebarContainer>
-                    <div className={ndlbStyles.routeColumn}>
-                        {albumArtistId && (
+                    {albumArtistId ? (
+                        <div className={ndlbStyles.routeColumn}>
                             <MissingAlbumsSection artistId={albumArtistId} variant="strip" />
-                        )}
-                        <div className={ndlbStyles.routeList}>
-                            <AlbumListContent />
+                            <div className={ndlbStyles.routeList}>
+                                <AlbumListContent />
+                            </div>
                         </div>
-                    </div>
+                    ) : (
+                        <AlbumListContent />
+                    )}
                 </ListWithSidebarContainer>
             </ListContext.Provider>
         </AnimatedPage>

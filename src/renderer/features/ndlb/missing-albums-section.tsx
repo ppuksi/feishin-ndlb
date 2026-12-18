@@ -31,6 +31,9 @@ import { ServerType } from '/@/shared/types/domain-types';
 
 type RequestState = 'error' | 'idle' | 'pending' | 'requested';
 
+// /missing takes ~8 s on the bridge (Discogs lookups); a hung bridge must not spin forever.
+const FETCH_TIMEOUT_MS = 120000;
+
 interface MissingAlbumsSectionProps {
     artistId: string;
     /** 'section' = block used on the artist page; 'strip' = compact band above the discography list */
@@ -49,6 +52,7 @@ export const MissingAlbumsSection = ({
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [data, setData] = useState<MissingResponse | null>(null);
     const [failed, setFailed] = useState(false);
+    const [reload, setReload] = useState(0);
     const [states, setStates] = useState<Record<string, RequestState>>({});
 
     useEffect(() => {
@@ -82,6 +86,17 @@ export const MissingAlbumsSection = ({
         }
 
         const controller = new AbortController();
+        let timedOut = false;
+        const timer = window.setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, FETCH_TIMEOUT_MS);
+
+        // React Router reuses this component when only the artist param changes, so the previous
+        // artist's data must be dropped BEFORE the new fetch starts (otherwise A's tiles render on
+        // B's page for the whole fetch window).
+        setData(null);
+        setStates({});
         setFailed(false);
 
         fetchMissing(target, artistId, controller.signal)
@@ -91,16 +106,18 @@ export const MissingAlbumsSection = ({
                 }
             })
             .catch(() => {
-                if (!controller.signal.aborted) {
+                if (timedOut || !controller.signal.aborted) {
                     setData(null);
                     setFailed(true);
                 }
-            });
+            })
+            .finally(() => window.clearTimeout(timer));
 
         return () => {
+            window.clearTimeout(timer);
             controller.abort();
         };
-    }, [artistId, serverType, target]);
+    }, [artistId, reload, serverType, target]);
 
     const handleRequest = useCallback(
         async (album: MissingAlbum) => {
@@ -129,7 +146,25 @@ export const MissingAlbumsSection = ({
     const loading = data === null;
 
     if (failed) {
-        return null;
+        return (
+            <div className={variant === 'strip' ? styles.strip : styles.section}>
+                <div className={styles.header}>
+                    <Group gap="md">
+                        <TextTitle fw={700} order={variant === 'strip' ? 4 : 3}>
+                            Missing albums
+                        </TextTitle>
+                    </Group>
+                </div>
+                <Group gap="sm">
+                    <Text isMuted size="sm">
+                        The missing-albums bridge did not answer.
+                    </Text>
+                    <Button onClick={() => setReload((n) => n + 1)} size="xs" variant="subtle">
+                        Retry
+                    </Button>
+                </Group>
+            </div>
+        );
     }
 
     if (!loading && missing.length === 0) {
@@ -206,7 +241,7 @@ export const MissingAlbumsSection = ({
                                     </div>
                                 ) : (
                                     <Text isMuted size="xs">
-                                        no MusicBrainz id
+                                        {album.mbid ? 'not requestable' : 'no MusicBrainz id'}
                                     </Text>
                                 )}
                             </div>
