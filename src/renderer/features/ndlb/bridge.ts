@@ -267,6 +267,7 @@ export interface DiscoverArtistInfo {
 }
 
 export interface DiscoverAlbum {
+    albumId?: null | string;
     cover?: string;
     mbid: string;
     owned?: boolean;
@@ -280,6 +281,7 @@ export interface DiscoverArtistDetail {
     artistId?: null | string;
     cached?: boolean;
     discography?: DiscoverAlbum[];
+    discographyError?: boolean;
     error?: string;
     generatedAt?: number;
     matchedBy?: null | 'mbid' | 'name';

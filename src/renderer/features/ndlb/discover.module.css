@@ -358,3 +358,78 @@
     height: 100%;
     object-fit: cover;
 }
+
+/* --- Discover v3: two columns (discography | top songs), owned album click --- */
+.detail-columns,
+.detailColumns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+    gap: var(--theme-spacing-lg);
+    align-items: start;
+}
+
+@media (max-width: 1100px) {
+    .detail-columns,
+    .detailColumns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.song-list,
+.songList {
+    display: flex;
+    flex-direction: column;
+}
+
+.song-row-static,
+.songRowStatic {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.song-cols,
+.songCols {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.song-name,
+.songName {
+    overflow: hidden;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.song-meta,
+.songMeta {
+    overflow: hidden;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.6;
+}
+
+button.album-cover-box,
+button.albumCoverBox {
+    padding: 0;
+    border: none;
+    cursor: default;
+}
+
+button.album-cover-box:not(:disabled),
+button.albumCoverBox:not(:disabled) {
+    cursor: pointer;
+}
+
+.card-name:disabled,
+.cardName:disabled {
+    cursor: default;
+    opacity: 0.9;
+}
