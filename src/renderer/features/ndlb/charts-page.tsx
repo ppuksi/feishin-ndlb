@@ -124,7 +124,7 @@ const DiscoverChartsPage = () => {
     const mixesQuery = useQuery({
         enabled: !!target && !!server && server.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) =>
-            fetchMixes(target as BridgeTarget, `${genreLabel} mix 2026`, 8, { signal }),
+            fetchMixes(target as BridgeTarget, `${genreLabel} mix ${new Date().getFullYear()}`, 8, { signal }),
         queryKey: ['ndlb', 'mixes', target?.baseUrl, genre],
         retry: 1,
         staleTime: 30 * 60 * 1000,

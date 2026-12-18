@@ -6,15 +6,29 @@
  * preview plays at a time (module-level current audio), and a preview stops when its button
  * unmounts (route change, row collapse).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './discover.module.css';
 
 let currentAudio: HTMLAudioElement | null = null;
+let currentStop: (() => void) | null = null;
 
 export const PreviewButton = ({ title, url }: { title?: string; url?: string }) => {
     const [playing, setPlaying] = useState(false);
     const mine = useRef<HTMLAudioElement | null>(null);
+    const stopMine = useCallback(() => {
+        const audio = mine.current;
+
+        if (audio) {
+            audio.pause();
+        }
+        mine.current = null;
+        if (currentStop === stopMine) {
+            currentAudio = null;
+            currentStop = null;
+        }
+        setPlaying(false);
+    }, []);
 
     useEffect(() => {
         return () => {
@@ -22,13 +36,14 @@ export const PreviewButton = ({ title, url }: { title?: string; url?: string }) 
 
             if (audio) {
                 audio.pause();
-                if (currentAudio === audio) {
-                    currentAudio = null;
-                }
-                mine.current = null;
             }
+            if (currentStop === stopMine) {
+                currentAudio = null;
+                currentStop = null;
+            }
+            mine.current = null;
         };
-    }, []);
+    }, [stopMine]);
 
     if (!url) {
         return null;
@@ -36,10 +51,13 @@ export const PreviewButton = ({ title, url }: { title?: string; url?: string }) 
 
     const toggle = () => {
         if (playing) {
-            mine.current?.pause();
-            setPlaying(false);
+            stopMine();
 
             return;
+        }
+        if (currentStop) {
+            // tell the other button it stopped: its state would otherwise keep showing the stop icon
+            currentStop();
         }
         if (currentAudio) {
             currentAudio.pause();
@@ -47,8 +65,9 @@ export const PreviewButton = ({ title, url }: { title?: string; url?: string }) 
         const audio = new window.Audio(url);
         mine.current = audio;
         currentAudio = audio;
-        audio.onended = () => setPlaying(false);
-        audio.onerror = () => setPlaying(false);
+        currentStop = stopMine;
+        audio.onended = () => stopMine();
+        audio.onerror = () => stopMine();
         audio
             .play()
             .then(() => setPlaying(true))
