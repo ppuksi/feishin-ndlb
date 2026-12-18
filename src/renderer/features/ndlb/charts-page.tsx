@@ -67,6 +67,23 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
         ],
     },
     {
+        group: 'Beatport',
+        items: [
+            { key: 'beatport-top', label: 'Beatport Top 100' },
+            { key: 'beatport-hype', label: 'Beatport Hype Top 100' },
+            { key: 'beatport-hard-dance', label: 'Hard Dance / Hardcore' },
+            { key: 'beatport-hard-techno', label: 'Hard Techno' },
+            { key: 'beatport-trance', label: 'Trance' },
+            { key: 'beatport-techno', label: 'Techno' },
+            { key: 'beatport-tech-house', label: 'Tech House' },
+            { key: 'beatport-house', label: 'House' },
+            { key: 'beatport-drum-bass', label: 'Drum & Bass' },
+            { key: 'beatport-dubstep', label: 'Dubstep' },
+            { key: 'beatport-psy-trance', label: 'Psy-Trance' },
+            { key: 'beatport-melodic', label: 'Melodic House & Techno' },
+        ],
+    },
+    {
         group: 'Traxsource',
         items: [
             { key: 'traxsource-top', label: 'Traxsource Top 100' },
@@ -149,10 +166,11 @@ const DiscoverChartsPage = () => {
                     const base = genreLabel
                         .replace(/^Spotify\s+/, '')
                         .replace(/^Traxsource\s+/, '')
+                        .replace(/^Beatport\s+/, '')
                         .replace(/\s+Weekly$/, '')
                         .replace(/\s+Pre-orders$/, '')
                         .replace(/\s+Top 100$/, '');
-                    return base === '' || base === 'Top 100' ? 'house' : base;
+                    return base === '' || base === 'Top 100' || base === 'Hype' ? 'house' : base;
                 })()} mix ${new Date().getFullYear()}`,
                 8,
                 { signal, source: mixSource },
@@ -348,7 +366,9 @@ const DiscoverChartsPage = () => {
                               ? 'kworb.net / Spotify chart'
                               : charts?.source === 'traxsource'
                                 ? 'traxsource.com chart · Android-UA fetch'
-                                : 'Deezer chart'}
+                                : charts?.source === 'beatport'
+                                  ? 'beatport.com chart · Android-UA headful fetch'
+                                  : 'Deezer chart'}
                         {charts?.count ? ` · ${charts.count} tracks` : ''}
                     </span>
                 </div>
