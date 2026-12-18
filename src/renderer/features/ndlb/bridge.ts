@@ -160,6 +160,7 @@ export const requestDiscography = async (
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
+    let data: (DiscographyResponse & { error?: string }) | null;
 
     try {
         res = await fetch(`${target.baseUrl}/request-discography`, {
@@ -171,6 +172,11 @@ export const requestDiscography = async (
             method: 'POST',
             signal: controller.signal,
         });
+        // Read the body inside the same abort window: a bridge that sends headers and then
+        // stalls would otherwise hang here with the timer already cleared.
+        data = (await res.json().catch(() => null)) as
+            | (DiscographyResponse & { error?: string })
+            | null;
     } catch (err) {
         throw new Error(
             err instanceof Error && err.name === 'AbortError'
@@ -180,10 +186,6 @@ export const requestDiscography = async (
     } finally {
         window.clearTimeout(timer);
     }
-
-    const data = (await res.json().catch(() => null)) as
-        | (DiscographyResponse & { error?: string })
-        | null;
 
     if (!res.ok) {
         throw new Error(data?.error || `bridge ${res.status}`);
