@@ -325,6 +325,120 @@ export const artistImageUrl = (baseUrl: string, mbid: string, name?: string): st
     return `${baseUrl}/artist-image?${params.toString()}`;
 };
 
+export interface DiscoverTopSong {
+    album?: string;
+    cover?: string;
+    durationMs?: number;
+    owned?: boolean;
+    title: string;
+}
+
+export interface DiscoverTopSongs {
+    artist?: { mbid?: string; name?: string };
+    cached?: boolean;
+    count?: number;
+    error?: string;
+    generatedAt?: number;
+    songs?: DiscoverTopSong[];
+    source?: string;
+}
+
+/** GET /top-songs?mbid=&name=&limit= — Deezer top tracks with fresh owned flags. */
+export const fetchTopSongs = async (
+    target: BridgeTarget,
+    mbid: string,
+    name: string,
+    limit = 20,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<DiscoverTopSongs> => {
+    const params = new URLSearchParams({ limit: String(limit), name });
+
+    if (mbid) {
+        params.set('mbid', mbid);
+    }
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/top-songs?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as DiscoverTopSongs | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface DiscoverTrack {
+    lengthMs?: number;
+    owned?: boolean;
+    position?: string;
+    title: string;
+}
+
+export interface DiscoverAlbumFull {
+    albumId?: null | string;
+    artistMbid?: string;
+    artistName?: string;
+    cover?: string;
+    date?: string;
+    label?: string;
+    lengthMs?: number;
+    mbid: string;
+    owned?: boolean;
+    releaseId?: string;
+    secondaryTypes?: string[];
+    tags?: string[];
+    title: string;
+    trackCount?: number;
+    tracks?: DiscoverTrack[];
+    type?: string;
+    year?: string;
+}
+
+export interface DiscoverAlbumDetail {
+    album: DiscoverAlbumFull;
+    albumId?: null | string;
+    artist?: { mbid?: string; name?: string };
+    cached?: boolean;
+    error?: string;
+    generatedAt?: number;
+    owned?: boolean;
+    partial?: boolean;
+}
+
+/** GET /release-group?mbid= — MusicBrainz album detail, tracklist and fresh ownership. */
+export const fetchAlbumDetail = async (
+    target: BridgeTarget,
+    rgMbid: string,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<DiscoverAlbumDetail> => {
+    const params = new URLSearchParams({ mbid: rgMbid });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/release-group?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as
+        | (DiscoverAlbumDetail & { error?: string })
+        | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? { album: { mbid: rgMbid, title: '' } };
+};
+
 export interface RequestArtistResponse {
     artist?: string;
     count?: number;

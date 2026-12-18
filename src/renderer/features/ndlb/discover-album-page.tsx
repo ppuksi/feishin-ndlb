@@ -1,0 +1,403 @@
+/**
+ * Discover album page (/discover/album/:rgMbid).
+ *
+ * Data: bridge GET /release-group?mbid= — MusicBrainz release group + the best release's
+ * tracklist (+ labels), Cover Art Archive cover, ownership computed fresh (albumId when held by
+ * Navidrome, per-track owned flags).
+ *
+ * Actions: unowned album -> Request album (Lidarr, POST /request {mbid}); owned album -> Open in
+ * library (the library album page). Each track not in the library has a Fetch button that goes
+ * through the single-song lane (song-fetch.ts).
+ */
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { generatePath, useNavigate, useParams } from 'react-router';
+
+import styles from './discover.module.css';
+
+import {
+    type BridgeTarget,
+    fetchAlbumDetail,
+    loadBridgeTarget,
+    requestMissingAlbum,
+} from '/@/renderer/features/ndlb/bridge';
+import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { AppRoute } from '/@/renderer/router/routes';
+import { useCurrentServer } from '/@/renderer/store';
+import { Badge } from '/@/shared/components/badge/badge';
+import { Button } from '/@/shared/components/button/button';
+import { Spinner } from '/@/shared/components/spinner/spinner';
+import { ServerType } from '/@/shared/types/domain-types';
+
+type RowState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
+
+const formatMs = (ms?: number): string => {
+    if (!ms || ms <= 0) {
+        return '';
+    }
+    const total = Math.round(ms / 1000);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+
+    return `${m}:${String(s).padStart(2, '0')}`;
+};
+
+const formatTotal = (ms?: number): string => {
+    if (!ms || ms <= 0) {
+        return '';
+    }
+    const total = Math.round(ms / 1000);
+    const m = Math.floor(total / 60);
+
+    return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
+
+const DiscoverAlbumPage = () => {
+    const { rgMbid } = useParams();
+    const navigate = useNavigate();
+    const server = useCurrentServer();
+    const serverUrl = server?.url;
+
+    const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
+    const [request, setRequest] = useState<RowState>({ state: 'idle' });
+    const [tracks, setTracks] = useState<Record<string, FetchProgress>>({});
+    const [refreshTick, setRefreshTick] = useState(0);
+    const refreshOnce = useRef(false);
+    const trackJobs = useRef<Record<string, number>>({});
+    const trackBusy = useRef<Record<string, boolean>>({});
+
+    useEffect(() => {
+        return () => {
+            trackJobs.current = {};
+            trackBusy.current = {};
+        };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        loadBridgeTarget(serverUrl).then((resolved) => {
+            if (!cancelled) {
+                setTarget(resolved);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
+
+    useEffect(() => {
+        setRequest({ state: 'idle' });
+        setTracks({});
+        trackJobs.current = {};
+        trackBusy.current = {};
+    }, [rgMbid]);
+
+    const detailQuery = useQuery({
+        enabled: !!target && !!rgMbid && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) => {
+            const force = refreshTick > 0 && refreshOnce.current;
+            refreshOnce.current = false;
+
+            return fetchAlbumDetail(target as BridgeTarget, rgMbid as string, {
+                refresh: force,
+                signal,
+            });
+        },
+        queryKey: ['ndlb', 'album', target?.baseUrl, rgMbid, refreshTick],
+        retry: 1,
+        staleTime: 5 * 60 * 1000,
+    });
+
+    const data = detailQuery.data;
+    const album = data?.album;
+
+    const openArtist = useCallback(
+        (artistMbid: string) => {
+            navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid: artistMbid }));
+        },
+        [navigate],
+    );
+
+    const openLibraryAlbum = useCallback(
+        (albumId: string) => {
+            navigate(generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId }));
+        },
+        [navigate],
+    );
+
+    const retry = useCallback(() => {
+        refreshOnce.current = true;
+        setRefreshTick((n) => n + 1);
+    }, []);
+
+    const requestAlbum = useCallback(async () => {
+        if (!target || !rgMbid) {
+            return;
+        }
+        setRequest({ state: 'pending' });
+        try {
+            const res = (await requestMissingAlbum(target, rgMbid)) as {
+                alreadyOwned?: boolean;
+                requested?: string;
+            };
+            setRequest({
+                message: res?.alreadyOwned ? 'Already in library' : 'Requested in Lidarr',
+                state: 'done',
+            });
+        } catch (err) {
+            setRequest({
+                message: err instanceof Error ? err.message : 'Request failed',
+                state: 'error',
+            });
+        }
+    }, [rgMbid, target]);
+
+    const fetchTrack = useCallback(
+        async (key: string, title: string) => {
+            const artistName = album?.artistName || data?.artist?.name || '';
+            if (!target || !artistName || trackBusy.current[key]) {
+                return;
+            }
+            trackBusy.current[key] = true;
+            const generation = (trackJobs.current[key] ?? 0) + 1;
+            trackJobs.current[key] = generation;
+            const alive = () => trackJobs.current[key] === generation;
+            try {
+                await fetchSingleTrack(target, artistName, title, (next) => {
+                    if (alive()) {
+                        setTracks((prev) => ({ ...prev, [key]: next }));
+                    }
+                }, alive);
+            } finally {
+                trackBusy.current[key] = false;
+            }
+        },
+        [album?.artistName, data?.artist?.name, target],
+    );
+
+    const facts = useMemo(() => {
+        if (!album) {
+            return [];
+        }
+        const typeText = [album.type, ...(album.secondaryTypes || [])].filter(Boolean).join(' / ');
+        const count = album.trackCount || (album.tracks ? album.tracks.length : 0);
+
+        return [
+            album.year,
+            typeText,
+            album.label,
+            count ? `${count} track${count === 1 ? '' : 's'}` : '',
+            formatTotal(album.lengthMs),
+        ].filter(Boolean);
+    }, [album]);
+
+    if (server?.type !== ServerType.NAVIDROME) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.info}>
+                    Discover needs a Navidrome server (the bridge runs on the Navidrome host).
+                </div>
+            </div>
+        );
+    }
+
+    if (target === undefined || detailQuery.isLoading) {
+        return (
+            <div className={styles.page}>
+                <Spinner container size={26} />
+            </div>
+        );
+    }
+
+    if (target === null) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.info}>No bridge configured for Discover.</div>
+            </div>
+        );
+    }
+
+    if (detailQuery.error || data?.error) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.info}>
+                    Album lookup failed:{' '}
+                    {detailQuery.error instanceof Error
+                        ? detailQuery.error.message
+                        : data?.error || 'unknown'}{' '}
+                    <Button onClick={retry} size="xs" variant="subtle">
+                        Retry
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
+    if (!album) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.info}>No data for this album.</div>
+            </div>
+        );
+    }
+
+    const owned = !!data?.owned || !!album.owned;
+    const ownedId = data?.albumId || album.albumId || undefined;
+    const artistMbid = album.artistMbid || data?.artist?.mbid || '';
+    const artistName = album.artistName || data?.artist?.name || '';
+    const trackList = album.tracks || [];
+
+    return (
+        <div className={styles.page}>
+            <div className={styles.detailHeader}>
+                <div className={styles.detailImageBox}>
+                    {album.cover ? (
+                        <img
+                            alt={album.title}
+                            className={styles.detailImage}
+                            onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.display = 'none';
+                            }}
+                            src={album.cover}
+                        />
+                    ) : (
+                        <div className={styles.imageFallback}>{album.title.slice(0, 1)}</div>
+                    )}
+                </div>
+                <div className={styles.detailMeta}>
+                    <div className={styles.title}>{album.title}</div>
+                    {artistName ? (
+                        <div className={styles.detailSub}>
+                            {artistMbid ? (
+                                <button
+                                    className={`${styles.cardName} ${styles.clickable}`}
+                                    onClick={() => openArtist(artistMbid)}
+                                    title={`Open ${artistName}`}
+                                    type="button"
+                                >
+                                    {artistName}
+                                </button>
+                            ) : (
+                                artistName
+                            )}
+                        </div>
+                    ) : null}
+                    <div className={styles.detailFacts}>{facts.join(' · ')}</div>
+                    {album.tags && album.tags.length > 0 ? (
+                        <div className={styles.chipRow}>
+                            {album.tags.map((tag) => (
+                                <span className={styles.tagChip} key={tag}>
+                                    {tag}
+                                </span>
+                            ))}
+                        </div>
+                    ) : null}
+                    <div className={styles.detailActions}>
+                        {owned && ownedId ? (
+                            <Button
+                                onClick={() => openLibraryAlbum(ownedId)}
+                                size="sm"
+                                variant="filled"
+                            >
+                                Open in library
+                            </Button>
+                        ) : (
+                            <Button
+                                disabled={request.state === 'pending' || request.state === 'done'}
+                                onClick={requestAlbum}
+                                size="sm"
+                                variant="filled"
+                            >
+                                {request.state === 'pending'
+                                    ? 'Requesting…'
+                                    : request.state === 'done'
+                                      ? 'Requested'
+                                      : 'Request album'}
+                            </Button>
+                        )}
+                        {owned ? <Badge variant="default">In library</Badge> : null}
+                        {request.message ? (
+                            <span
+                                className={
+                                    request.state === 'error' ? styles.requestError : styles.requestNote
+                                }
+                            >
+                                {request.message}
+                            </span>
+                        ) : null}
+                    </div>
+                    {data?.partial ? (
+                        <div className={styles.info}>
+                            MusicBrainz did not answer for the tracklist.{' '}
+                            <Button onClick={retry} size="xs" variant="subtle">
+                                Retry
+                            </Button>
+                        </div>
+                    ) : null}
+                </div>
+            </div>
+
+            <section className={styles.section}>
+                <div className={styles.sectionTitle}>
+                    <span>Tracklist</span>
+                    <span className={styles.source}>
+                        via MusicBrainz · {trackList.length} tracks
+                        {album.releaseId ? ` · release ${album.releaseId.slice(0, 8)}` : ''}
+                    </span>
+                </div>
+                {trackList.length === 0 ? (
+                    <div className={styles.empty}>MusicBrainz lists no tracks for this release.</div>
+                ) : (
+                    <div className={styles.songList}>
+                        {trackList.map((track, index) => {
+                            const key = `${index}-${track.title}`;
+                            const state = tracks[key];
+                            const pending = state?.state === 'pending';
+                            const done = state?.state === 'success';
+                            return (
+                                <div className={styles.songRowStatic} key={key}>
+                                    <span className={styles.trackNumber}>{index + 1}</span>
+                                    <div className={styles.songCols}>
+                                        <span className={styles.songName} title={track.title}>
+                                            {track.title}
+                                        </span>
+                                        <span className={styles.songMeta}>
+                                            {formatMs(track.lengthMs)}
+                                        </span>
+                                    </div>
+                                    {track.owned ? (
+                                        <Badge variant="default">In library</Badge>
+                                    ) : (
+                                        <>
+                                            <Button
+                                                disabled={pending || done}
+                                                onClick={() => fetchTrack(key, track.title)}
+                                                size="xs"
+                                                variant="subtle"
+                                            >
+                                                {pending
+                                                    ? state?.label || 'Working…'
+                                                    : done
+                                                      ? state?.label || 'Done'
+                                                      : 'Fetch'}
+                                            </Button>
+                                            {state?.state === 'error' ? (
+                                                <span className={styles.requestError}>
+                                                    {state.label}
+                                                </span>
+                                            ) : null}
+                                        </>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
+        </div>
+    );
+};
+
+export default DiscoverAlbumPage;
