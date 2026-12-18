@@ -1,5 +1,5 @@
 import { app, ipcMain, powerMonitor } from 'electron';
-import { readdirSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { access, rm } from 'fs/promises';
 import uniq from 'lodash/uniq';
 import MpvAPI from 'node-mpv';
@@ -69,6 +69,20 @@ const sweepStaleMpvProcesses = () => {
             const args = cmdline.split('\0');
             const looksLikeMpv = args.some((arg) => /(^|\/)mpv$/.test(arg));
             const hasNodeMpvSocket = args.some((arg) => arg.includes('--input-ipc-server=/tmp/node-mpv-'));
+            if (!(looksLikeMpv && hasNodeMpvSocket)) {
+                continue;
+            }
+            // Only orphans: an mpv whose parent main process is gone (ppid 1 or missing). A
+            // second live Feishin's mpv has a live parent and must not be touched.
+            try {
+                const statFields = readFileSync(`/proc/${entry}/stat`, 'utf8').split(' ');
+                const ppid = Number(statFields[3]);
+                if (ppid !== 1 && existsSync(`/proc/${ppid}`)) {
+                    continue;
+                }
+            } catch {
+                continue;
+            }
             if (looksLikeMpv && hasNodeMpvSocket) {
                 try {
                     process.kill(targetPid, 'SIGKILL');
@@ -131,9 +145,12 @@ const mpvLog = (
     const { action, toast } = data;
 
     if (err) {
-        const message = `${action} - mpv errorcode ${err.errcode} - ${
-            NodeMpvErrorCode[err.errcode as keyof typeof NodeMpvErrorCode]
-        }`;
+        const message =
+            typeof err.errcode === 'number'
+                ? `${action} - mpv errorcode ${err.errcode} - ${
+                      NodeMpvErrorCode[err.errcode as keyof typeof NodeMpvErrorCode]
+                  }`
+                : `${action} - ${(err as any).message || 'unknown error'}`;
 
         sendToastToRenderer({ message, type: 'error' });
         log.error(message);
@@ -335,6 +352,15 @@ const MPV_HEALTH_PROBE_TIMEOUT_MS = 3000;
 // its own reconnect event, and the renderer started an mpv per event (a swarm of children).
 const MPV_RECOVERY_COOLDOWN_MS = 2000;
 let lastMpvRecoveryAt = 0;
+// Circuit breaker: a persistent wedge (the incident class: mpv alive, IPC dead) would otherwise
+// cycle probe -> recover -> renderer re-init forever. After MPV_MAX_RECOVERIES within
+// MPV_RECOVERY_WINDOW_MS stop trying for MPV_RECOVERY_STOP_MS, tell the user once.
+const MPV_MAX_RECOVERIES = 3;
+const MPV_RECOVERY_WINDOW_MS = 60000;
+const MPV_RECOVERY_STOP_MS = 300000;
+let recoveryWindowStart = 0;
+let recoveryCount = 0;
+let recoveryBlockedUntil = 0;
 
 let mpvRecoveryPromise: null | Promise<void> = null;
 
@@ -413,6 +439,23 @@ const recoverMpv = async (label: string, failedInstance?: MpvAPI | null): Promis
         return;
     }
     const nowMs = Date.now();
+    if (nowMs < recoveryBlockedUntil) {
+        return;
+    }
+    if (nowMs - recoveryWindowStart > MPV_RECOVERY_WINDOW_MS) {
+        recoveryWindowStart = nowMs;
+        recoveryCount = 0;
+    }
+    recoveryCount += 1;
+    if (recoveryCount > MPV_MAX_RECOVERIES) {
+        recoveryBlockedUntil = nowMs + MPV_RECOVERY_STOP_MS;
+        log.error(`mpv recovery failed ${recoveryCount - 1} times in a row - giving up for 5 minutes`);
+        sendToastToRenderer({
+            message: 'Playback engine keeps failing. Restart Feishin if music stays silent.',
+            type: 'error',
+        });
+        return;
+    }
     if (nowMs - lastMpvRecoveryAt < MPV_RECOVERY_COOLDOWN_MS) {
         // A recovery for this same wedge already went out moments ago; the queued commands that
         // timed out with it must not trigger another restart/reconnect each.
@@ -492,12 +535,15 @@ const scheduleMpvHealthProbe = (delayMs = MPV_HEALTH_PROBE_DELAY_MS) => {
         }
         try {
             await withMpvTimeout(mpv.getProperty('idle-active'), MPV_HEALTH_PROBE_TIMEOUT_MS, 'health probe');
+            recoveryCount = 0; // a healthy engine ends the failure streak
         } catch (err) {
             if (generation !== playbackEventGeneration) {
                 return;
             }
             log.warn('mpv health probe failed', err instanceof Error ? err.message : err);
-            await recoverMpv('health probe', mpv);
+            if (Date.now() >= recoveryBlockedUntil) {
+                await recoverMpv('health probe', mpv);
+            }
         }
     }, delayMs);
     timer.unref?.();
@@ -536,7 +582,8 @@ const quit = async (instance?: MpvAPI | null) => {
             ]);
 
             if (timedOut) {
-                killMpvProcess(mpv);
+                // a wedged mpv may never process SIGTERM; the timeout means it did not answer IPC
+                killMpvHard(mpv);
             }
         } catch {
             // If quit() fails, try to kill the process directly
@@ -868,7 +915,12 @@ ipcMain.handle('player-get-time', async (): Promise<number | undefined> => {
         if (!mpv) {
             return undefined;
         }
-        const isIdle = await mpv.getProperty('idle-active').catch(() => true);
+        const isIdle =
+            (await withMpvTimeout(
+                mpv.getProperty('idle-active').catch(() => true),
+                2000,
+                'get-time idle probe',
+            )) ?? true;
         if (isIdle) {
             return undefined;
         }
@@ -1140,9 +1192,10 @@ process.on('uncaughtException', async (error) => {
 });
 
 // Handle unhandled rejections - cleanup mpv
-process.on('unhandledRejection', async (reason) => {
+process.on('unhandledRejection', (reason) => {
+    // Do NOT cleanupMpv here: recoverMpv's SIGKILL rejects every in-flight node-mpv promise, and
+    // some calls are fire-and-forget (status handler pause, set-properties). A stray rejection
+    // from the killed instance used to force-quit the NEW engine mid-recovery. Log only: the
+    // process-exit handler still kills mpv when the app really leaves.
     log.error('Unhandled rejection:', reason);
-    await cleanupMpv(true).catch(() => {
-        // Ignore cleanup errors
-    });
 });
