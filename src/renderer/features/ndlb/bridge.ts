@@ -305,11 +305,13 @@ export const fetchArtistDetail = async (
         signal: opts?.signal,
     });
 
+    const data = (await res.json().catch(() => null)) as DiscoverArtistDetail | null;
+
     if (!res.ok) {
-        throw new Error(`bridge ${res.status}`);
+        throw new Error(data?.error || `bridge ${res.status}`);
     }
 
-    return (await res.json()) as DiscoverArtistDetail;
+    return data ?? { artist: { mbid, name: '' } };
 };
 
 /** Cached artist picture (bridge 302s to the Deezer image; 404 → the img onError fallback). */

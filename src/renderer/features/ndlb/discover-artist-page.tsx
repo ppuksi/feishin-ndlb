@@ -76,6 +76,17 @@ const DiscoverArtistPage = () => {
     const [refreshTick, setRefreshTick] = useState(0);
     // one fetch per song at a time; the generation makes an in-flight poll a no-op after a restart
     const songJobs = useRef<Record<string, number>>({});
+    const songBusy = useRef<Record<string, boolean>>({});
+    const refreshOnce = useRef(false);
+
+    // Leaving the page must stop the poll loops: clearing the generations makes every alive()
+    // check fail, so no GET /track/<id> keeps running for up to 11 minutes after unmount.
+    useEffect(() => {
+        return () => {
+            songJobs.current = {};
+            songBusy.current = {};
+        };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -96,16 +107,21 @@ const DiscoverArtistPage = () => {
         setAlbums({});
         setSongs({});
         songJobs.current = {};
+        songBusy.current = {};
     }, [mbid]);
 
     const detailQuery = useQuery({
         enabled: !!target && !!mbid && server?.type === ServerType.NAVIDROME,
-        // refreshTick > 0 = the user pressed Retry: force the bridge to re-ask MusicBrainz
-        queryFn: ({ signal }) =>
-            fetchArtistDetail(target as BridgeTarget, mbid as string, {
-                refresh: refreshTick > 0,
+        // Retry is one-shot: only the fetch right after the click forces the bridge to re-ask
+        // MusicBrainz; later staleTime refetches use the bridge cache again.
+        queryFn: ({ signal }) => {
+            const force = refreshTick > 0 && refreshOnce.current;
+            refreshOnce.current = false;
+            return fetchArtistDetail(target as BridgeTarget, mbid as string, {
+                refresh: force,
                 signal,
-            }),
+            });
+        },
         queryKey: ['ndlb', 'artist', target?.baseUrl, mbid, refreshTick],
         retry: 1,
         staleTime: 5 * 60 * 1000,
@@ -148,6 +164,7 @@ const DiscoverArtistPage = () => {
     );
 
     const retryFetch = useCallback(() => {
+        refreshOnce.current = true;
         setRefreshTick((n) => n + 1);
     }, []);
 
@@ -207,9 +224,10 @@ const DiscoverArtistPage = () => {
 
     const fetchSong = useCallback(
         async (key: string, title: string) => {
-            if (!target || !artistName) {
+            if (!target || !artistName || songBusy.current[key]) {
                 return;
             }
+            songBusy.current[key] = true;
             const generation = (songJobs.current[key] ?? 0) + 1;
             songJobs.current[key] = generation;
             const alive = () => songJobs.current[key] === generation;
@@ -224,7 +242,9 @@ const DiscoverArtistPage = () => {
                     };
                 }
                 if (res.status === 'not_found') {
-                    return { label: 'Not found on Soulseek', state: 'error' as const };
+                    // A zero-response search can mean the lane's Soulseek connection flapped, so
+                    // do not state "not on Soulseek" as a fact: say no results, offer try again.
+                    return { label: 'No results, try again', state: 'error' as const };
                 }
                 if (res.status === 'lane_unhealthy') {
                     return { label: 'Single lane is down', state: 'error' as const };
@@ -295,6 +315,8 @@ const DiscoverArtistPage = () => {
                         state: 'error',
                     });
                 }
+            } finally {
+                songBusy.current[key] = false;
             }
         },
         [artistName, setSongState, target],
