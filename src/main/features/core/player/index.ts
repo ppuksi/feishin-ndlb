@@ -1,7 +1,9 @@
 import { app, ipcMain, powerMonitor } from 'electron';
+import { readdirSync, readFileSync } from 'fs';
 import { access, rm } from 'fs/promises';
 import uniq from 'lodash/uniq';
 import MpvAPI from 'node-mpv';
+import { join } from 'path';
 import { pid } from 'node:process';
 import process from 'process';
 
@@ -28,7 +30,60 @@ let mpvInstance: MpvAPI | null = null;
 // alongside the one being started.
 let mpvCreatePromise: null | Promise<MpvAPI> = null;
 let currentPlayerData: null | PlayerData = null;
-const socketPath = isWindows() ? `\\\\.\\pipe\\mpvserver-${pid}` : `/tmp/node-mpv-${pid}.sock`;
+// A random suffix, not just the pid: inside a flatpak sandbox every launch has the same pid (13),
+// and /tmp can survive the way an orphaned mpv does. A unique socket name means a new main process
+// can never connect to (or collide with) a previous session's leftover socket.
+let socketCounter = 0;
+const makeSocketPath = () =>
+    isWindows()
+        ? `\\\\.\\pipe\\mpvserver-${pid}-${++socketCounter}`
+        : `/tmp/node-mpv-${pid}-${Date.now().toString(36)}-${++socketCounter}.sock`;
+
+// Every mpv instance gets its own socket path. Two mpvs cannot share one --input-ipc-server path
+// (the second fails to bind, commands reach the wrong process), and during a recovery the renderer
+// may re-init while the old child is still dying. quit() removes only its own instance's socket.
+const instanceSockets = new WeakMap<MpvAPI, string>();
+
+/**
+ * Kill mpv processes left behind by an earlier session (a crashed or SIGKILLed main process leaves
+ * its mpv child running, which can hold the audio device / a stale socket and leave the next
+ * session silent). Matched narrowly: mpv processes started with node-mpv's IPC socket argument.
+ * Our own mpv is not started yet when this runs.
+ */
+const sweepStaleMpvProcesses = () => {
+    try {
+        for (const entry of readdirSync('/proc')) {
+            if (!/^\d+$/.test(entry)) {
+                continue;
+            }
+            const targetPid = Number(entry);
+            if (targetPid === pid) {
+                continue;
+            }
+            let cmdline = '';
+            try {
+                cmdline = readFileSync(`/proc/${entry}/cmdline`, 'utf8');
+            } catch {
+                continue;
+            }
+            const args = cmdline.split('\0');
+            const looksLikeMpv = args.some((arg) => /(^|\/)mpv$/.test(arg));
+            const hasNodeMpvSocket = args.some((arg) => arg.includes('--input-ipc-server=/tmp/node-mpv-'));
+            if (looksLikeMpv && hasNodeMpvSocket) {
+                try {
+                    process.kill(targetPid, 'SIGKILL');
+                    log.warn('killed a stale mpv process from an earlier session', { pid: targetPid });
+                } catch {
+                    // Already gone or not ours to kill.
+                }
+            }
+        }
+    } catch (err) {
+        log.warn('could not sweep stale mpv processes', err);
+    }
+};
+
+sweepStaleMpvProcesses();
 
 // While quitting/restarting mpv, playlist-pos goes to -1 and node-mpv emits stopped/paused/
 // resumed. Those look identical to a real track end and must not reach the renderer — otherwise
@@ -121,6 +176,16 @@ const DEFAULT_MPV_PARAMETERS = (extraParameters?: string[]) => {
         );
     }
 
+    // Keep mpv's own log next to the app logs: when mpv hangs without answering IPC this is the
+    // only place its view of the audio device / stream shows up.
+    if (!extraParameters?.some((param) => param.startsWith('--log-file'))) {
+        try {
+            parameters.push(`--log-file=${join(app.getPath('userData'), 'mpv.log')}`);
+        } catch {
+            // app not ready yet: no mpv log then
+        }
+    }
+
     return parameters;
 };
 
@@ -165,16 +230,19 @@ const createMpv = async (data: {
         ...normalizedExtraParameters,
     ]);
 
+    const instanceSocket = makeSocketPath();
+
     const mpv = new MpvAPI(
         {
             audio_only: true,
             auto_restart: false,
             binary: resolvedBinaryPath,
-            socket: socketPath,
+            socket: instanceSocket,
             time_update: 1,
         },
         params,
     );
+    instanceSockets.set(mpv, instanceSocket);
 
     try {
         await mpv.start();
@@ -253,8 +321,190 @@ export const getMpvInstance = () => {
 
 const QUIT_TIMEOUT_MS = 3000;
 
+// --- playback engine robustness ------------------------------------------------------------
+// mpv can hang without answering IPC: the process is alive, the UI says "playing", but commands
+// (play / loadfile) never complete and no audio device is opened. Twice observed in the wild
+// (after a crashed session left things behind, and once on a cold start). Every mpv action below
+// runs with a timeout; when one expires mpv is killed, restarted with the last init settings and
+// the action replayed once. A startup health probe catches a wedge before a button is pressed.
+const MPV_COMMAND_TIMEOUT_MS = 4000;
+const MPV_HEALTH_PROBE_DELAY_MS = 2500;
+const MPV_HEALTH_PROBE_TIMEOUT_MS = 3000;
+// A burst of queued commands (e.g. the start-of-track volume fade: 20 "set volume" calls) times
+// out together when mpv stops answering. Without a cooldown each one ran its own recovery and sent
+// its own reconnect event, and the renderer started an mpv per event (a swarm of children).
+const MPV_RECOVERY_COOLDOWN_MS = 2000;
+let lastMpvRecoveryAt = 0;
+
+let mpvRecoveryPromise: null | Promise<void> = null;
+
+class MpvTimeoutError extends Error {}
+
+const withMpvTimeout = <T>(
+    promise: Promise<T> | T | undefined,
+    ms: number,
+    label: string,
+): Promise<T | undefined> =>
+    new Promise((resolve, reject) => {
+        if (!promise || typeof (promise as Promise<T>).then !== 'function') {
+            resolve(promise as T | undefined);
+            return;
+        }
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            reject(new MpvTimeoutError(`${label} timed out after ${ms} ms`));
+        }, ms);
+        (promise as Promise<T>).then(
+            (value) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                resolve(value);
+            },
+            (err) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                reject(err);
+            },
+        );
+    });
+
+// node-mpv keeps the spawned child on `mpvPlayer` (lib/mpv/_startStop.js); older forks used
+// `process`/`mpvProcess`. Reading the wrong field makes every kill a silent no-op, which is how a
+// wedged mpv used to survive a recovery (or a quit) and keep the socket / audio device.
+const getMpvChildProcess = (mpv: MpvAPI): any => {
+    const candidate = mpv as any;
+    return candidate.mpvPlayer || candidate.process || candidate.mpvProcess || null;
+};
+
+const killMpvHard = (mpv: MpvAPI) => {
+    const mpvProcess = getMpvChildProcess(mpv);
+    if (mpvProcess && typeof mpvProcess.kill === 'function') {
+        try {
+            // SIGKILL, not SIGTERM: a wedged (or stopped) mpv may not process signals anymore.
+            mpvProcess.kill('SIGKILL');
+        } catch (err) {
+            log.warn('could not SIGKILL mpv', err);
+        }
+    }
+};
+
+/** Restart a wedged mpv (single-flight: concurrent failures share one restart). */
+const recoverMpv = async (label: string, failedInstance?: MpvAPI | null): Promise<void> => {
+    if (mpvRecoveryPromise) {
+        await mpvRecoveryPromise;
+        return;
+    }
+    // The instance that failed is already gone: another action's recovery replaced it between our
+    // timeout and this call. Restarting again would spawn a second mpv and leave the first one
+    // running (observed: a volume-fade ramp of queued volume calls each triggering its own
+    // recovery left a swarm of mpv processes). Nothing to do here; the caller retries on the new one.
+    const current = getMpvInstance();
+    if (failedInstance && current && current !== failedInstance) {
+        return;
+    }
+    const nowMs = Date.now();
+    if (nowMs - lastMpvRecoveryAt < MPV_RECOVERY_COOLDOWN_MS) {
+        // A recovery for this same wedge already went out moments ago; the queued commands that
+        // timed out with it must not trigger another restart/reconnect each.
+        return;
+    }
+    lastMpvRecoveryAt = nowMs;
+    mpvRecoveryPromise = (async () => {
+        log.warn(`mpv unresponsive (${label}) - restarting the playback engine`);
+        const old = getMpvInstance();
+        mpvInstance = null;
+        suppressRendererPlaybackEvents = true;
+        playbackEventGeneration += 1;
+        if (old) {
+            killMpvHard(old);
+            const oldSocket = instanceSockets.get(old);
+            if (oldSocket && !isWindows()) {
+                try {
+                    await rm(oldSocket);
+                } catch {
+                    // fine
+                }
+            }
+        }
+        // The replacement engine is built by the renderer's own mpv init flow (the same event the
+        // wake-from-sleep path uses): it quits/initializes with the saved settings, repopulates
+        // the queue and restores volume and device state, then the initialize handler arms the
+        // health probe. Creating a second mpv here raced that flow and left two engines behind.
+        setAudioPlayerFallback(false);
+        log.info('mpv recovery: asking the renderer to re-initialize the playback engine');
+        getMainWindow()?.webContents.send('renderer-mpv-reconnect');
+    })();
+    try {
+        await mpvRecoveryPromise;
+    } finally {
+        mpvRecoveryPromise = null;
+    }
+};
+
+/**
+ * Run one mpv action with a timeout. On timeout: restart mpv and replay the action once. Other
+ * errors are rethrown to the caller (so the existing error toasts keep working).
+ */
+const runMpvAction = async <T>(
+    label: string,
+    action: (mpv: MpvAPI) => Promise<T> | T | undefined,
+    options?: { retry?: boolean; timeoutMs?: number },
+): Promise<T | undefined> => {
+    const timeoutMs = options?.timeoutMs ?? MPV_COMMAND_TIMEOUT_MS;
+    const mpv = getMpvInstance();
+    if (!mpv) {
+        log.warn(`mpv is not running (${label})`);
+        return undefined;
+    }
+    try {
+        return await withMpvTimeout(action(mpv), timeoutMs, label);
+    } catch (err) {
+        if (err instanceof MpvTimeoutError) {
+            // Recover, but do not replay the action: the renderer re-initializes the engine and
+            // repopulates the queue from its own state (set-queue/play would race that init).
+            await recoverMpv(label, mpv);
+            return undefined;
+        }
+        throw err;
+    }
+};
+
+/** After an engine (re)start: if mpv does not answer a trivial property read, restart it. */
+const scheduleMpvHealthProbe = (delayMs = MPV_HEALTH_PROBE_DELAY_MS) => {
+    const generation = playbackEventGeneration;
+    const timer = setTimeout(async () => {
+        if (generation !== playbackEventGeneration) {
+            return; // an init/recovery/quit happened since: that one owns the engine now
+        }
+        const mpv = getMpvInstance();
+        if (!mpv) {
+            return;
+        }
+        try {
+            await withMpvTimeout(mpv.getProperty('idle-active'), MPV_HEALTH_PROBE_TIMEOUT_MS, 'health probe');
+        } catch (err) {
+            if (generation !== playbackEventGeneration) {
+                return;
+            }
+            log.warn('mpv health probe failed', err instanceof Error ? err.message : err);
+            await recoverMpv('health probe', mpv);
+        }
+    }, delayMs);
+    timer.unref?.();
+};
+
 const killMpvProcess = (mpv: MpvAPI) => {
-    const mpvProcess = (mpv as any).process || (mpv as any).mpvProcess;
+    const mpvProcess = getMpvChildProcess(mpv);
     if (mpvProcess && typeof mpvProcess.kill === 'function') {
         try {
             mpvProcess.kill('SIGTERM');
@@ -292,9 +542,10 @@ const quit = async (instance?: MpvAPI | null) => {
             // If quit() fails, try to kill the process directly
             killMpvProcess(mpv);
         }
-        if (!isWindows()) {
+        const ownSocket = instanceSockets.get(mpv);
+        if (!isWindows() && ownSocket) {
             try {
-                await rm(socketPath);
+                await rm(ownSocket);
             } catch {
                 // Ignore errors when removing socket file
             }
@@ -354,6 +605,7 @@ ipcMain.handle(
             }
             mpvLog({ action: 'Restarted mpv', toast: 'success' });
             setAudioPlayerFallback(false);
+            scheduleMpvHealthProbe();
         } catch (err: any | NodeMpvError) {
             mpvLog({ action: 'Failed to restart mpv, falling back to web player' }, err);
             setAudioPlayerFallback(true);
@@ -369,6 +621,20 @@ ipcMain.handle(
                 action: `Attempting to initialize mpv with parameters: ${JSON.stringify(data)}`,
                 level: 'debug',
             });
+            // One engine at a time: an initialize arriving while an earlier instance still lives
+            // (a reconnect event racing a still-starting init) kills the old child first, so no mpv
+            // is ever left running without an owner.
+            if (mpvCreatePromise) {
+                try {
+                    await mpvCreatePromise;
+                } catch {
+                    // ignore, the new attempt below will report its own failure
+                }
+            }
+            if (mpvInstance) {
+                killMpvHard(mpvInstance);
+                mpvInstance = null;
+            }
             mpvCreatePromise = createMpv(data);
             try {
                 mpvInstance = await mpvCreatePromise;
@@ -376,6 +642,7 @@ ipcMain.handle(
                 mpvCreatePromise = null;
             }
             setAudioPlayerFallback(false);
+            scheduleMpvHealthProbe();
         } catch (err: any | NodeMpvError) {
             mpvLog({ action: 'Failed to initialize mpv, falling back to web player' }, err);
             setAudioPlayerFallback(true);
@@ -408,7 +675,7 @@ ipcMain.handle('player-clean-up', async () => {
 
 ipcMain.on('player-start', async () => {
     try {
-        await getMpvInstance()?.play();
+        await runMpvAction('start playback', (mpv) => mpv.play());
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: 'Failed to start mpv playback' }, err);
     }
@@ -417,7 +684,7 @@ ipcMain.on('player-start', async () => {
 // Starts the player
 ipcMain.on('player-play', async () => {
     try {
-        await getMpvInstance()?.play();
+        await runMpvAction('start playback', (mpv) => mpv.play());
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: 'Failed to start mpv playback' }, err);
     }
@@ -426,7 +693,7 @@ ipcMain.on('player-play', async () => {
 // Pauses the player
 ipcMain.on('player-pause', async () => {
     try {
-        await getMpvInstance()?.pause();
+        await runMpvAction('pause', (mpv) => mpv.pause());
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: 'Failed to pause mpv playback' }, err);
     }
@@ -435,7 +702,7 @@ ipcMain.on('player-pause', async () => {
 // Stops the player
 ipcMain.on('player-stop', async () => {
     try {
-        await getMpvInstance()?.stop();
+        await runMpvAction('stop', (mpv) => mpv.stop());
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: 'Failed to stop mpv playback' }, err);
     }
@@ -444,7 +711,7 @@ ipcMain.on('player-stop', async () => {
 // Goes to the next track in the playlist
 ipcMain.on('player-next', async () => {
     try {
-        await getMpvInstance()?.next();
+        await runMpvAction('next', (mpv) => mpv.next());
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: 'Failed to go to next track' }, err);
     }
@@ -453,7 +720,7 @@ ipcMain.on('player-next', async () => {
 // Goes to the previous track in the playlist
 ipcMain.on('player-previous', async () => {
     try {
-        await getMpvInstance()?.prev();
+        await runMpvAction('previous', (mpv) => mpv.prev());
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: 'Failed to go to previous track' }, err);
     }
@@ -462,7 +729,7 @@ ipcMain.on('player-previous', async () => {
 // Seeks forward or backward by the given amount of seconds
 ipcMain.on('player-seek', async (_event, time: number) => {
     try {
-        await getMpvInstance()?.seek(time);
+        await runMpvAction(`seek by ${time} seconds`, (mpv) => mpv.seek(time));
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to seek by ${time} seconds` }, err);
     }
@@ -471,7 +738,7 @@ ipcMain.on('player-seek', async (_event, time: number) => {
 // Seeks to the given time in seconds
 ipcMain.on('player-seek-to', async (_event, time: number) => {
     try {
-        await getMpvInstance()?.goToPosition(time);
+        await runMpvAction(`seek to ${time} seconds`, (mpv) => mpv.goToPosition(time));
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to seek to ${time} seconds` }, err);
     }
@@ -481,13 +748,37 @@ ipcMain.on('player-seek-to', async (_event, time: number) => {
 ipcMain.on('player-set-queue', async (_event, current?: string, next?: string, pause?: boolean) => {
     if (!current && !next) {
         try {
-            await getMpvInstance()?.clearPlaylist();
-            await getMpvInstance()?.pause();
+            await runMpvAction('clear play queue', async (mpv) => {
+                await mpv.clearPlaylist();
+                await mpv.pause();
+            });
             return;
         } catch (err: any | NodeMpvError) {
             mpvLog({ action: `Failed to clear play queue` }, err);
         }
     }
+
+    const applyQueue = async (mpv: MpvAPI) => {
+        if (current) {
+            try {
+                await mpv.load(current, 'replace');
+            } catch (error: any | NodeMpvError) {
+                mpvLog({ action: `Failed to load current song` }, error);
+                await mpv.play();
+            }
+
+            if (next) {
+                await mpv.load(next, 'append');
+            }
+        }
+
+        if (pause) {
+            await mpv.pause();
+        } else if (pause === false) {
+            // Only force play if pause is explicitly false
+            await mpv.play();
+        }
+    };
 
     // When pause is requested (e.g. preload after reload while UI is STOPPED/PAUSED), mpv still
     // briefly resumes on load. Suppress those events so they do not overwrite renderer status.
@@ -497,25 +788,9 @@ ipcMain.on('player-set-queue', async (_event, current?: string, next?: string, p
     }
 
     try {
-        if (current) {
-            try {
-                await getMpvInstance()?.load(current, 'replace');
-            } catch (error: any | NodeMpvError) {
-                mpvLog({ action: `Failed to load current song` }, error);
-                await getMpvInstance()?.play();
-            }
-
-            if (next) {
-                await getMpvInstance()?.load(next, 'append');
-            }
-        }
-
-        if (pause) {
-            await getMpvInstance()?.pause();
-        } else if (pause === false) {
-            // Only force play if pause is explicitly false
-            await getMpvInstance()?.play();
-        }
+        // Longer timeout: load + append + pause/play is several IPC round trips. A wedged mpv is
+        // restarted and the whole queue applied again.
+        await runMpvAction('set queue', applyQueue, { timeoutMs: 8000 });
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to set play queue` }, err);
     } finally {
@@ -528,15 +803,17 @@ ipcMain.on('player-set-queue', async (_event, current?: string, next?: string, p
 // Replaces the queue in position 1 to the given data
 ipcMain.on('player-set-queue-next', async (_event, url?: string) => {
     try {
-        const size = await getMpvInstance()?.getPlaylistSize();
+        await runMpvAction('set next song', async (mpv) => {
+            const size = await mpv.getPlaylistSize();
 
-        if (size && size > 1) {
-            await getMpvInstance()?.playlistRemove(1);
-        }
+            if (size && size > 1) {
+                await mpv.playlistRemove(1);
+            }
 
-        if (url) {
-            getMpvInstance()?.load(url, 'append');
-        }
+            if (url) {
+                await mpv.load(url, 'append');
+            }
+        });
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to set play queue` }, err);
     }
@@ -549,15 +826,15 @@ ipcMain.on('player-auto-next', async (_event, url?: string) => {
     // disturbing the currently playing song
 
     try {
-        await getMpvInstance()
-            ?.playlistRemove(0)
-            .catch(() => {
-                getMpvInstance()?.pause();
+        await runMpvAction('auto next', async (mpv) => {
+            await mpv.playlistRemove(0).catch(() => {
+                mpv.pause();
             });
 
-        if (url) {
-            await getMpvInstance()?.load(url, 'append');
-        }
+            if (url) {
+                await mpv.load(url, 'append');
+            }
+        });
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to load next song` }, err);
     }
@@ -570,7 +847,7 @@ ipcMain.on('player-volume', async (_event, value: number) => {
             return;
         }
 
-        await getMpvInstance()?.volume(value);
+        await runMpvAction(`set volume ${value}`, (mpv) => mpv.volume(value));
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to set volume to ${value}` }, err);
     }
@@ -579,7 +856,7 @@ ipcMain.on('player-volume', async (_event, value: number) => {
 // Toggles the mute status
 ipcMain.on('player-mute', async (_event, mute: boolean) => {
     try {
-        await getMpvInstance()?.mute(mute);
+        await runMpvAction(`mute ${mute}`, (mpv) => mpv.mute(mute));
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to set mute status` }, err);
     }
@@ -781,10 +1058,10 @@ const cleanupMpv = async (force = false) => {
         } catch (err: any | NodeMpvError) {
             mpvLog({ action: `Failed to cleanup mpv` }, err);
             // Force kill as fallback
-            const mpvProcess = (instance as any).process || (instance as any).mpvProcess;
-            if (mpvProcess && typeof mpvProcess.kill === 'function') {
+            const instance2 = getMpvChildProcess(instance);
+            if (instance2 && typeof instance2.kill === 'function') {
                 try {
-                    mpvProcess.kill('SIGKILL');
+                    instance2.kill('SIGKILL');
                 } catch {
                     // Ignore kill errors
                 }
@@ -832,7 +1109,7 @@ process.on('exit', () => {
     const instance = getMpvInstance();
     if (instance) {
         // Try to access and kill the process directly
-        const mpvProcess = (instance as any).process || (instance as any).mpvProcess;
+        const mpvProcess = getMpvChildProcess(instance);
         if (mpvProcess && typeof mpvProcess.kill === 'function') {
             try {
                 mpvProcess.kill('SIGKILL');

@@ -71,7 +71,15 @@ export const MpvPlayerEngine = (props: MpvPlayerEngineProps) => {
     const [reloadTrigger, setReloadTrigger] = useState(0);
 
     useEffect(() => {
+        let lastReloadAt = 0;
         const handleMpvReload = () => {
+            // A burst of failed commands makes main send several reconnect events in a row; debounce
+            // them into one reload or each event starts its own mpv init.
+            const now = Date.now();
+            if (now - lastReloadAt < 750) {
+                return;
+            }
+            lastReloadAt = now;
             setMpvInitialized(false);
             setReloadTrigger((prev) => prev + 1);
         };
