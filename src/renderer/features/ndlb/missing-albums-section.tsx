@@ -7,7 +7,7 @@
  * MusicBrainz release-group id to /request, which marks the album monitored in Lidarr and
  * starts a search. Nothing here runs unless a bridge is reachable.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './ndlb.module.css';
 
@@ -57,11 +57,16 @@ export const MissingAlbumsSection = ({
     const [reload, setReload] = useState(0);
     const [states, setStates] = useState<Record<string, RequestState>>({});
     const [bulk, setBulk] = useState<BulkState>('idle');
+    const [bulkFailed, setBulkFailed] = useState<string[]>([]);
+    const artistRef = useRef(artistId);
 
     // A bulk "Grab discography" belongs to the artist it was pressed on: never carry its state
-    // (or its "Requested" footer) over to the next artist page.
+    // (or its "Requested" footer) over to the next artist page. The ref lets an in-flight grab
+    // notice that the page moved on before it calls setBulk/setReload.
     useEffect(() => {
+        artistRef.current = artistId;
         setBulk('idle');
+        setBulkFailed([]);
     }, [artistId]);
 
     useEffect(() => {
@@ -155,15 +160,35 @@ export const MissingAlbumsSection = ({
             return;
         }
 
+        const requestedFor = artistId;
         setBulk('pending');
+        setBulkFailed([]);
 
         try {
-            await requestDiscography(target, artistId);
-            setBulk('done');
+            const res = await requestDiscography(target, requestedFor);
+
+            // The user may have opened another artist while the POST was in flight: that grab
+            // is theirs to keep, but its state/reload must not land on the new page.
+            if (artistRef.current !== requestedFor) {
+                return;
+            }
+
+            const failures = (res.failed ?? []).map((f) => f.title || 'unknown');
+            if (failures.length > 0) {
+                // Partial grab: say so instead of reporting success.
+                setBulkFailed(failures);
+                setBulk('error');
+            } else {
+                setBulk('done');
+            }
+
             // Re-fetch /missing so every tile's Requested badge comes from the bridge state
             // (which now holds the new requests) instead of a local guess.
             setReload((n) => n + 1);
         } catch {
+            if (artistRef.current !== requestedFor) {
+                return;
+            }
             setBulk('error');
         }
     }, [target, artistId]);
@@ -175,11 +200,13 @@ export const MissingAlbumsSection = ({
     const missing = data?.missing ?? [];
     const loading = data === null;
     const pendingCount = missing.filter((album) => {
-        if (!album.mbid || album.requestable === false) {
+        // Matches what the bridge will actually grab: it keys on the Lidarr album id, not on
+        // the mbid (an entry with an id but no mbid is still requested by Grab discography).
+        if (album.requestable === false || album.id === undefined || album.id === null) {
             return false;
         }
 
-        const state = states[album.mbid] ?? (album.requested ? 'requested' : 'idle');
+        const state = (album.mbid ? states[album.mbid] : undefined) ?? (album.requested ? 'requested' : 'idle');
 
         return state === 'idle' || state === 'error';
     }).length;
@@ -220,6 +247,11 @@ export const MissingAlbumsSection = ({
                     {!loading && <Badge variant="default">{missing.length}</Badge>}
                 </Group>
                 <div className={styles.headerAction}>
+                    {bulk === 'error' && bulkFailed.length > 0 && (
+                        <Text isMuted size="xs">
+                            {bulkFailed.length} failed
+                        </Text>
+                    )}
                     {!loading && pendingCount > 0 && (
                         <Button
                             disabled={bulk === 'pending'}

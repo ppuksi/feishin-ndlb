@@ -153,15 +153,33 @@ export interface DiscographyResponse {
 export const requestDiscography = async (
     target: BridgeTarget,
     artistId: string,
+    timeoutMs = 120000,
 ): Promise<DiscographyResponse> => {
-    const res = await fetch(`${target.baseUrl}/request-discography`, {
-        body: JSON.stringify({ id: artistId }),
-        headers: {
-            'Content-Type': 'application/json',
-            ...authHeaders(target),
-        },
-        method: 'POST',
-    });
+    // A bulk grab can take minutes on a big discography (ensure_monitored per album, then the
+    // search); without a cap a hung bridge would leave the button on "Grabbing..." forever.
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    let res: Response;
+
+    try {
+        res = await fetch(`${target.baseUrl}/request-discography`, {
+            body: JSON.stringify({ id: artistId }),
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders(target),
+            },
+            method: 'POST',
+            signal: controller.signal,
+        });
+    } catch (err) {
+        throw new Error(
+            err instanceof Error && err.name === 'AbortError'
+                ? 'bridge request timed out'
+                : 'bridge unreachable',
+        );
+    } finally {
+        window.clearTimeout(timer);
+    }
 
     const data = (await res.json().catch(() => null)) as
         | (DiscographyResponse & { error?: string })
