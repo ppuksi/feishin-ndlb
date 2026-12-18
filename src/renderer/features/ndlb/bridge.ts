@@ -135,6 +135,11 @@ export const fetchMissing = async (
     return data;
 };
 
+export const invalidateMissingCache = (target: BridgeTarget, artistId: string): void => {
+    // Called after a single-album request: the cached list for this artist is stale now.
+    missingCache.delete(`${target.baseUrl}|${artistId}`);
+};
+
 export const requestMissingAlbum = async (
     target: BridgeTarget,
     mbid: string,

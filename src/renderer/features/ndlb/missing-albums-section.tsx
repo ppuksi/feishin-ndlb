@@ -14,6 +14,7 @@ import styles from './ndlb.module.css';
 import {
     coverArtUrl,
     fetchMissing,
+    invalidateMissingCache,
     loadBridgeTarget,
     type MissingAlbum,
     type MissingResponse,
@@ -147,12 +148,15 @@ export const MissingAlbumsSection = ({
 
             try {
                 await requestMissingAlbum(target, mbid);
+                // the cached /missing list for this artist is stale now: drop it so the next
+                // visit re-reads the bridge (fast, the bridge cache was invalidated too)
+                invalidateMissingCache(target, artistId);
                 setStates((prev) => ({ ...prev, [mbid]: 'requested' }));
             } catch {
                 setStates((prev) => ({ ...prev, [mbid]: 'error' }));
             }
         },
-        [target],
+        [target, artistId],
     );
 
     const handleGrabAll = useCallback(async () => {
