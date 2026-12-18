@@ -145,7 +145,7 @@ export const invalidateMissingCache = (target: BridgeTarget, artistId: string): 
 export const requestMissingAlbum = async (
     target: BridgeTarget,
     mbid: string,
-): Promise<{ albumId?: number; requested?: string }> => {
+): Promise<{ albumId?: number; alreadyOwned?: boolean; requested?: string }> => {
     const res = await fetch(`${target.baseUrl}/request`, {
         body: JSON.stringify({ mbid }),
         headers: {
@@ -391,7 +391,9 @@ export interface DiscoverAlbumFull {
     lengthMs?: number;
     mbid: string;
     owned?: boolean;
+    releaseDate?: string;
     releaseId?: string;
+    releaseTitle?: string;
     secondaryTypes?: string[];
     tags?: string[];
     title: string;
@@ -630,9 +632,17 @@ export const fetchTrackJob = async (
     target: BridgeTarget,
     id: string,
 ): Promise<TrackRequestResponse> => {
-    const res = await fetch(`${target.baseUrl}/track/${encodeURIComponent(id)}`, {
-        headers: authHeaders(target),
-    });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 20000);
+    let res: Response;
+    try {
+        res = await fetch(`${target.baseUrl}/track/${encodeURIComponent(id)}`, {
+            headers: authHeaders(target),
+            signal: controller.signal,
+        });
+    } finally {
+        window.clearTimeout(timer);
+    }
 
     const data = (await res.json().catch(() => null)) as
         | null

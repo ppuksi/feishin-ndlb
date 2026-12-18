@@ -494,9 +494,10 @@ const DiscoverArtistPage = () => {
 
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
-                        <span>Top {TOP_SONGS_LIMIT} songs</span>
+                        <span>Top songs</span>
                         <span className={styles.source}>
-                            via Deezer · {topSongs.filter((s) => !s.owned).length} to fetch
+                            via Deezer · {topSongs.length || TOP_SONGS_LIMIT} tracks ·{' '}
+                            {topSongs.filter((s) => !s.owned).length} to fetch
                         </span>
                     </div>
                     {topSongsQuery.isLoading ? (

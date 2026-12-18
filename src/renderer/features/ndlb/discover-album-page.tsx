@@ -138,10 +138,7 @@ const DiscoverAlbumPage = () => {
         }
         setRequest({ state: 'pending' });
         try {
-            const res = (await requestMissingAlbum(target, rgMbid)) as {
-                alreadyOwned?: boolean;
-                requested?: string;
-            };
+            const res = await requestMissingAlbum(target, rgMbid);
             setRequest({
                 message: res?.alreadyOwned ? 'Already in library' : 'Requested in Lidarr',
                 state: 'done',
@@ -344,7 +341,11 @@ const DiscoverAlbumPage = () => {
                     <span>Tracklist</span>
                     <span className={styles.source}>
                         via MusicBrainz · {trackList.length} tracks
-                        {album.releaseId ? ` · release ${album.releaseId.slice(0, 8)}` : ''}
+                        {album.releaseTitle || album.releaseId
+                            ? ` · ${album.releaseTitle || `release ${album.releaseId?.slice(0, 8)}`}${
+                                  album.releaseDate ? ` (${album.releaseDate})` : ''
+                              }`
+                            : ''}
                     </span>
                 </div>
                 {trackList.length === 0 ? (
