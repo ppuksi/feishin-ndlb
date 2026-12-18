@@ -263,14 +263,16 @@ const DiscoverChartsPage = () => {
                 <PreviewButton
                     lazy={
                         target
-                            ? row.deezerId
-                                ? () => fetchFreshPreview(target, row.deezerId as string)
-                                : row.songId
-                                  ? () => fetchLibPreview(target, row.songId as string)
-                                  : undefined
+                            ? row.owned && row.songId
+                                ? () => fetchLibPreview(target, row.songId as string)
+                                : row.deezerId
+                                  ? () => fetchFreshPreview(target, row.deezerId as string)
+                                  : row.songId
+                                    ? () => fetchLibPreview(target, row.songId as string)
+                                    : undefined
                             : undefined
                     }
-                    maxSeconds={row.deezerId ? undefined : 30}
+                    maxSeconds={row.owned && row.songId ? 30 : row.deezerId ? undefined : 30}
                     title={row.title}
                     url={row.preview}
                 />

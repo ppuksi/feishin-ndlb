@@ -332,6 +332,7 @@ export interface DiscoverTopSong {
     durationMs?: number;
     owned?: boolean;
     preview?: string;
+    songId?: string;
     title: string;
 }
 

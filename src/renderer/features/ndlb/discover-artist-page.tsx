@@ -25,6 +25,7 @@ import {
     type DiscoverAlbum,
     fetchArtistDetail,
     fetchFreshPreview,
+    fetchLibPreview,
     fetchTopSongs,
     loadBridgeTarget,
     requestArtist,
@@ -532,10 +533,17 @@ const DiscoverArtistPage = () => {
                                         </div>
                                         <PreviewButton
                                             lazy={
-                                                song.deezerId && target
-                                                    ? () => fetchFreshPreview(target, song.deezerId as string)
+                                                target
+                                                    ? song.owned && song.songId
+                                                        ? () => fetchLibPreview(target, song.songId as string)
+                                                        : song.deezerId
+                                                          ? () => fetchFreshPreview(target, song.deezerId as string)
+                                                          : song.songId
+                                                            ? () => fetchLibPreview(target, song.songId as string)
+                                                            : undefined
                                                     : undefined
                                             }
+                                            maxSeconds={song.owned && song.songId ? 30 : undefined}
                                             title={song.title}
                                             url={song.preview}
                                         />
