@@ -148,6 +148,7 @@ const DiscoverPage = () => {
                 const res = await requestArtist(target, row.mbid);
                 const count = res.count ?? 0;
                 const failed = res.failed?.length ?? 0;
+                const skipped = res.skipped?.length ?? 0;
 
                 setRequests((prev) => ({
                     ...prev,
@@ -155,11 +156,13 @@ const DiscoverPage = () => {
                         message:
                             count > 0
                                 ? `Requested ${count} album${count === 1 ? '' : 's'}${
-                                      failed ? `, ${failed} failed` : ''
-                                  }`
-                                : failed
-                                  ? `${failed} failed`
-                                  : 'Nothing to grab (Lidarr lists no studio albums)',
+                                      skipped ? `, ${skipped} already in library` : ''
+                                  }${failed ? `, ${failed} failed` : ''}`
+                                : skipped
+                                  ? `Already in library (${skipped} album${skipped === 1 ? '' : 's'})`
+                                  : failed
+                                    ? `${failed} failed`
+                                    : 'Nothing to grab (Lidarr lists no studio albums)',
                         state: 'done',
                     },
                 }));
@@ -182,6 +185,10 @@ const DiscoverPage = () => {
     const seedLabel = seedName || '…';
 
     const infoText = useMemo(() => {
+        if (server?.type !== ServerType.NAVIDROME) {
+            return 'Discover needs a Navidrome server (the bridge runs on the Navidrome host).';
+        }
+
         if (!discoverReady) {
             return 'No bridge configured for Discover.';
         }
@@ -262,9 +269,18 @@ const DiscoverPage = () => {
                                             {row.name}
                                         </button>
                                         {row.owned ? (
-                                            <Badge variant="default">
-                                                In library{row.albumCount ? ` (${row.albumCount})` : ''}
-                                            </Badge>
+                                            <span
+                                                title={
+                                                    row.matchedBy === 'name'
+                                                        ? 'Matched by artist name (no MusicBrainz id on the library artist)'
+                                                        : 'Matched by MusicBrainz id'
+                                                }
+                                            >
+                                                <Badge variant="default">
+                                                    In library
+                                                    {row.albumCount ? ` (${row.albumCount})` : ''}
+                                                </Badge>
+                                            </span>
                                         ) : null}
                                     </div>
                                     {row.comment ? (

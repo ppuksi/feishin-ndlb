@@ -225,6 +225,7 @@ export interface DiscoverArtistRow {
     albumCount: number;
     artistId: null | string;
     comment?: string;
+    matchedBy?: null | 'mbid' | 'name';
     mbid: string;
     name: string;
     owned: boolean;
@@ -249,6 +250,7 @@ export interface RequestArtistResponse {
     failed?: { error?: string; title?: string }[];
     lidarrArtistId?: number;
     requested?: string[];
+    skipped?: string[];
 }
 
 const DISCOVER_CACHE_TTL_MS = 300000; // 5 min; the bridge keeps the ListenBrainz rows 7 days
@@ -297,7 +299,8 @@ export const fetchDiscover = async (
 
     const data = (await res.json()) as DiscoverResponse;
 
-    if (cacheKey && !data.error) {
+    // never cache a pending answer (the bridge holds the rows seconds later) or a provider error
+    if (cacheKey && !data.error && !data.pending) {
         discoverCache.set(cacheKey, { at: Date.now(), data });
     }
 
