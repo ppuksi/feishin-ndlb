@@ -350,7 +350,7 @@ const MPV_HEALTH_PROBE_TIMEOUT_MS = 3000;
 // A burst of queued commands (e.g. the start-of-track volume fade: 20 "set volume" calls) times
 // out together when mpv stops answering. Without a cooldown each one ran its own recovery and sent
 // its own reconnect event, and the renderer started an mpv per event (a swarm of children).
-const MPV_RECOVERY_COOLDOWN_MS = 2000;
+const MPV_RECOVERY_COOLDOWN_MS = 8000; // > the 4 s command timeout: one wedge burst = one recovery
 let lastMpvRecoveryAt = 0;
 // Circuit breaker: a persistent wedge (the incident class: mpv alive, IPC dead) would otherwise
 // cycle probe -> recover -> renderer re-init forever. After MPV_MAX_RECOVERIES within
