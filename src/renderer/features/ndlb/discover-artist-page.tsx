@@ -24,6 +24,7 @@ import {
     type BridgeTarget,
     type DiscoverAlbum,
     fetchArtistDetail,
+    fetchFreshPreview,
     fetchTopSongs,
     loadBridgeTarget,
     requestArtist,
@@ -529,7 +530,15 @@ const DiscoverArtistPage = () => {
                                                 {song.album || ''}
                                             </span>
                                         </div>
-                                        <PreviewButton title={song.title} url={song.preview} />
+                                        <PreviewButton
+                                            lazy={
+                                                song.deezerId && target
+                                                    ? () => fetchFreshPreview(target, song.deezerId as string)
+                                                    : undefined
+                                            }
+                                            title={song.title}
+                                            url={song.preview}
+                                        />
                                         {song.owned ? (
                                             <Badge variant="default">In library</Badge>
                                         ) : (

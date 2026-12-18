@@ -328,11 +328,31 @@ export const artistImageUrl = (baseUrl: string, mbid: string, name?: string): st
 export interface DiscoverTopSong {
     album?: string;
     cover?: string;
+    deezerId?: string;
     durationMs?: number;
     owned?: boolean;
     preview?: string;
     title: string;
 }
+
+/** GET /preview?deezerId= — fresh signed 30 s preview URL (Deezer URLs expire in ~15 min). */
+export const fetchFreshPreview = async (
+    target: BridgeTarget,
+    deezerId: string,
+): Promise<null | string> => {
+    const params = new URLSearchParams({ deezerId });
+
+    const res = await fetch(`${target.baseUrl}/preview?${params.toString()}`, {
+        headers: authHeaders(target),
+    });
+    const data = (await res.json().catch(() => null)) as { preview?: string } | null;
+
+    if (!res.ok) {
+        return null;
+    }
+
+    return data?.preview || null;
+};
 
 export interface ChartItem {
     album?: string;
@@ -388,6 +408,7 @@ export interface RemixItem {
     album?: string;
     artist?: string;
     cover?: string;
+    deezerId?: string;
     durationMs?: number;
     owned?: boolean;
     preview?: string;

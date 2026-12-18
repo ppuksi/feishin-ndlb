@@ -20,6 +20,7 @@ import {
     type BridgeTarget,
     type ChartItem,
     fetchCharts,
+    fetchFreshPreview,
     fetchMixes,
     fetchRemixes,
     loadBridgeTarget,
@@ -216,7 +217,7 @@ const DiscoverChartsPage = () => {
 
     const renderRow = (
         key: string,
-        row: { album?: string; artist?: string; cover?: string; owned?: boolean; preview?: string; rank?: number; title: string },
+        row: { album?: string; artist?: string; cover?: string; deezerId?: string; owned?: boolean; preview?: string; rank?: number; title: string },
         opts?: { sub?: boolean },
     ) => {
         const state = rowStates[key];
@@ -244,7 +245,15 @@ const DiscoverChartsPage = () => {
                         {[row.artist, row.album].filter(Boolean).join(' · ')}
                     </span>
                 </div>
-                <PreviewButton title={row.title} url={row.preview} />
+                <PreviewButton
+                    lazy={
+                        row.deezerId && target
+                            ? () => fetchFreshPreview(target, row.deezerId as string)
+                            : undefined
+                    }
+                    title={row.title}
+                    url={row.preview}
+                />
                 {row.owned ? (
                     <Badge variant="default">In library</Badge>
                 ) : (
@@ -350,6 +359,7 @@ const DiscoverChartsPage = () => {
                                                     renderRow(`r:${rx.title}|${rx.artist}`, {
                                                         album: rx.album,
                                                         artist: rx.artist,
+                                                        deezerId: rx.deezerId,
                                                         owned: rx.owned,
                                                         preview: rx.preview,
                                                         title: rx.title,

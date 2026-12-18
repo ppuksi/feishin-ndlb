@@ -13,7 +13,15 @@ import styles from './discover.module.css';
 let currentAudio: HTMLAudioElement | null = null;
 let currentStop: (() => void) | null = null;
 
-export const PreviewButton = ({ title, url }: { title?: string; url?: string }) => {
+export const PreviewButton = ({
+    lazy,
+    title,
+    url,
+}: {
+    lazy?: () => Promise<null | string>;
+    title?: string;
+    url?: string;
+}) => {
     const [playing, setPlaying] = useState(false);
     const mine = useRef<HTMLAudioElement | null>(null);
     const stopMine = useCallback(() => {
@@ -45,24 +53,17 @@ export const PreviewButton = ({ title, url }: { title?: string; url?: string }) 
         };
     }, [stopMine]);
 
-    if (!url) {
+    if (!url && !lazy) {
         return null;
     }
 
-    const toggle = () => {
-        if (playing) {
-            stopMine();
+    const startWith = (resolvedUrl: null | string) => {
+        if (!resolvedUrl) {
+            setPlaying(false);
 
             return;
         }
-        if (currentStop) {
-            // tell the other button it stopped: its state would otherwise keep showing the stop icon
-            currentStop();
-        }
-        if (currentAudio) {
-            currentAudio.pause();
-        }
-        const audio = new window.Audio(url);
+        const audio = new window.Audio(resolvedUrl);
         mine.current = audio;
         currentAudio = audio;
         currentStop = stopMine;
@@ -72,6 +73,24 @@ export const PreviewButton = ({ title, url }: { title?: string; url?: string }) 
             .play()
             .then(() => setPlaying(true))
             .catch(() => setPlaying(false));
+    };
+
+    const toggle = async () => {
+        if (playing) {
+            stopMine();
+
+            return;
+        }
+        const resolvedUrl = lazy ? (await lazy().catch(() => null)) || url || null : url || null;
+
+        if (currentStop) {
+            // tell the other button it stopped: its state would otherwise keep showing the stop icon
+            currentStop();
+        }
+        if (currentAudio) {
+            currentAudio.pause();
+        }
+        startWith(resolvedUrl);
     };
 
     return (
