@@ -133,6 +133,12 @@ export const TrackRequestForm = ({ artistName }: TrackRequestFormProps) => {
         let failures = 0;
 
         while (job.id && job.status && ACTIVE_STATUSES.includes(job.status)) {
+            // every write below belongs to THIS form generation: another artist page or a new
+            // submit bumps runRef, and a stale loop must neither write nor keep polling
+            if (gen !== runRef.current) {
+                return;
+            }
+
             if (Date.now() - started > POLL_LIMIT_MS) {
                 setPhase('error');
                 setLine(
@@ -163,6 +169,10 @@ export const TrackRequestForm = ({ artistName }: TrackRequestFormProps) => {
             } catch (err) {
                 failures += 1;
 
+                if (gen !== runRef.current) {
+                    return;
+                }
+
                 if (failures >= POLL_MAX_FAILURES) {
                     setPhase('error');
                     setLine(
@@ -173,6 +183,10 @@ export const TrackRequestForm = ({ artistName }: TrackRequestFormProps) => {
 
                     return;
                 }
+            }
+
+            if (gen !== runRef.current) {
+                return;
             }
         }
 
@@ -219,13 +233,10 @@ export const TrackRequestForm = ({ artistName }: TrackRequestFormProps) => {
                 break;
             }
             default: {
-                if (job.error) {
-                    setPhase('error');
-                    setLine(job.error);
-                } else {
-                    setPhase('done');
-                    setLine('Request accepted.');
-                }
+                // an unknown status must never read as success: a job we do not understand
+                // may still be running, and "Request accepted." invites a duplicate request
+                setPhase('error');
+                setLine(job.error || `Unexpected job status from the lane: ${String(job.status)}`);
             }
         }
     }, [artist, busy, target, title]);
