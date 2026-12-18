@@ -137,6 +137,43 @@ export const requestMissingAlbum = async (
     return data ?? {};
 };
 
+export interface DiscographyResponse {
+    artist?: string;
+    count?: number;
+    failed?: { error?: string; title?: string }[];
+    requested?: string[];
+    skipped?: string[];
+}
+
+/**
+ * POST /request-discography: the bridge asks Lidarr for every missing studio album of the artist
+ * in one go (artist monitored once, each album monitored, one AlbumSearch command). Albums already
+ * requested or not requestable come back in `skipped`; per-album failures in `failed`.
+ */
+export const requestDiscography = async (
+    target: BridgeTarget,
+    artistId: string,
+): Promise<DiscographyResponse> => {
+    const res = await fetch(`${target.baseUrl}/request-discography`, {
+        body: JSON.stringify({ id: artistId }),
+        headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders(target),
+        },
+        method: 'POST',
+    });
+
+    const data = (await res.json().catch(() => null)) as
+        | (DiscographyResponse & { error?: string })
+        | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
 export const coverArtUrl = (album: MissingAlbum): string | undefined => {
     if (album.cover && /^https?:\/\//i.test(album.cover)) {
         return album.cover;

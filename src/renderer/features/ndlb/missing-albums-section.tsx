@@ -18,6 +18,7 @@ import {
     type MissingAlbum,
     type MissingResponse,
     type BridgeTarget,
+    requestDiscography,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import { useCurrentServer } from '/@/renderer/store';
@@ -30,6 +31,7 @@ import { TextTitle } from '/@/shared/components/text-title/text-title';
 import { ServerType } from '/@/shared/types/domain-types';
 
 type RequestState = 'error' | 'idle' | 'pending' | 'requested';
+type BulkState = 'done' | 'error' | 'idle' | 'pending';
 
 // /missing takes ~8 s on the bridge (Discogs lookups); a hung bridge must not spin forever.
 const FETCH_TIMEOUT_MS = 120000;
@@ -54,6 +56,13 @@ export const MissingAlbumsSection = ({
     const [failed, setFailed] = useState(false);
     const [reload, setReload] = useState(0);
     const [states, setStates] = useState<Record<string, RequestState>>({});
+    const [bulk, setBulk] = useState<BulkState>('idle');
+
+    // A bulk "Grab discography" belongs to the artist it was pressed on: never carry its state
+    // (or its "Requested" footer) over to the next artist page.
+    useEffect(() => {
+        setBulk('idle');
+    }, [artistId]);
 
     useEffect(() => {
         let cancelled = false;
@@ -103,6 +112,9 @@ export const MissingAlbumsSection = ({
             .then((res) => {
                 if (!controller.signal.aborted) {
                     setData(res);
+                    // the refreshed /missing now carries the requests, so drop the transient
+                    // "Requested" note and let the tiles show their own badges
+                    setBulk((prev) => (prev === 'done' ? 'idle' : prev));
                 }
             })
             .catch(() => {
@@ -138,12 +150,39 @@ export const MissingAlbumsSection = ({
         [target],
     );
 
+    const handleGrabAll = useCallback(async () => {
+        if (!target) {
+            return;
+        }
+
+        setBulk('pending');
+
+        try {
+            await requestDiscography(target, artistId);
+            setBulk('done');
+            // Re-fetch /missing so every tile's Requested badge comes from the bridge state
+            // (which now holds the new requests) instead of a local guess.
+            setReload((n) => n + 1);
+        } catch {
+            setBulk('error');
+        }
+    }, [target, artistId]);
+
     if (serverType !== ServerType.NAVIDROME || !target) {
         return null;
     }
 
     const missing = data?.missing ?? [];
     const loading = data === null;
+    const pendingCount = missing.filter((album) => {
+        if (!album.mbid || album.requestable === false) {
+            return false;
+        }
+
+        const state = states[album.mbid] ?? (album.requested ? 'requested' : 'idle');
+
+        return state === 'idle' || state === 'error';
+    }).length;
 
     if (failed) {
         return (
@@ -180,6 +219,27 @@ export const MissingAlbumsSection = ({
                     </TextTitle>
                     {!loading && <Badge variant="default">{missing.length}</Badge>}
                 </Group>
+                <div className={styles.headerAction}>
+                    {!loading && pendingCount > 0 && (
+                        <Button
+                            disabled={bulk === 'pending'}
+                            onClick={handleGrabAll}
+                            size="xs"
+                            variant="subtle"
+                        >
+                            {bulk === 'pending'
+                                ? 'Grabbing...'
+                                : bulk === 'error'
+                                  ? `Retry grab (${pendingCount})`
+                                  : `Grab discography (${pendingCount})`}
+                        </Button>
+                    )}
+                    {!loading && bulk === 'done' && (
+                        <Text isMuted size="xs">
+                            Requested
+                        </Text>
+                    )}
+                </div>
             </div>
             {loading ? (
                 <Text isMuted size="sm">

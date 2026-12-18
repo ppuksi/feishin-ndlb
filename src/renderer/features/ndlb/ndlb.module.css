@@ -25,6 +25,13 @@
     min-width: 0;
 }
 
+.header-action {
+    display: flex;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    justify-self: end;
+}
+
 .grid {
     display: flex;
     flex-wrap: wrap;
