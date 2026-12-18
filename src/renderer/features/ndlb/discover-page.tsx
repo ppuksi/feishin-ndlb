@@ -102,7 +102,8 @@ const DiscoverPage = () => {
             },
             serverId: serverId as string,
         }),
-        enabled: !!seedId && !!serverId,
+        // Navidrome answers getTopSongs without 'artist' with 400 missing parameter: wait for the name
+        enabled: !!seedId && !!serverId && !!seedName,
     });
 
     const seedSongId = currentSong?.id ?? topSongsQuery.data?.items?.[0]?.id;
