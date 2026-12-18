@@ -1184,6 +1184,12 @@ export const sidebarItems: SidebarItemType[] = [
     },
     {
         disabled: false,
+        id: 'Charts',
+        label: i18n.t('page.sidebar.charts'),
+        route: AppRoute.DISCOVER_CHARTS,
+    },
+    {
+        disabled: false,
         id: 'Favorites',
         label: i18n.t('page.sidebar.favorites'),
         route: AppRoute.FAVORITES,
@@ -2957,10 +2963,30 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 36) {
+                    // ndlb fork: Charts tab right after Discover
+                    if (!state.general.sidebarItems.some((item) => item.id === 'Charts')) {
+                        const chartsItem = {
+                            disabled: false,
+                            id: 'Charts',
+                            label: i18n.t('page.sidebar.charts'),
+                            route: AppRoute.DISCOVER_CHARTS,
+                        };
+                        const discoverIndex = state.general.sidebarItems.findIndex(
+                            (item) => item.id === 'Discover',
+                        );
+                        if (discoverIndex >= 0) {
+                            state.general.sidebarItems.splice(discoverIndex + 1, 0, chartsItem);
+                        } else {
+                            state.general.sidebarItems.push(chartsItem);
+                        }
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 35,
+            version: 36,
         },
     ),
 );

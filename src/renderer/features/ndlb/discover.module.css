@@ -443,3 +443,192 @@ button.albumCoverBox:not(:disabled) {
     text-align: right;
     opacity: 0.55;
 }
+
+
+/* --- Discover v5: charts, previews, remixes, mixes --- */
+.chip-active,
+.chipActive {
+    border-color: var(--theme-colors-primary, var(--theme-colors-border));
+    background: var(--theme-colors-border);
+    font-weight: 600;
+}
+
+.preview-btn,
+.previewBtn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 0.65rem;
+    cursor: pointer;
+    opacity: 0.85;
+}
+
+.preview-btn:hover,
+.previewBtn:hover {
+    opacity: 1;
+    background: var(--theme-colors-border);
+}
+
+.genre-rows,
+.genreRows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.genre-row,
+.genreRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.genre-group,
+.genreGroup {
+    width: 82px;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    opacity: 0.55;
+}
+
+.chart-row-wrap,
+.chartRowWrap {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.chart-row-wrap > .chart-row,
+.chartRowWrap > .chartRow {
+    flex: 1;
+    border-bottom: none;
+    min-width: 0;
+}
+
+.chart-row,
+.chartRow {
+    display: flex;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--theme-colors-border);
+    min-width: 0;
+}
+
+.chart-rank,
+.chartRank {
+    flex: none;
+    width: 22px;
+    font-size: 0.78rem;
+    text-align: right;
+    opacity: 0.55;
+}
+
+.chart-cover,
+.chartCover {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 4px;
+    object-fit: cover;
+}
+
+.chart-cols,
+.chartCols {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.chart-title,
+.chartTitle {
+    overflow: hidden;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.chart-meta,
+.chartMeta {
+    overflow: hidden;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.6;
+}
+
+.remix-box,
+.remixBox {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 6px 28px;
+    padding: 4px 0 4px 10px;
+    border-left: 2px solid var(--theme-colors-border);
+}
+
+.remix-row,
+.remixRow {
+    display: flex;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    padding: 3px 0;
+    min-width: 0;
+}
+
+.mixes-grid,
+.mixesGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--theme-spacing-sm);
+}
+
+.mix-card,
+.mixCard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    color: inherit;
+    text-decoration: none;
+}
+
+.mix-card:hover,
+.mixCard:hover {
+    background: var(--theme-colors-border);
+}
+
+.mix-thumb,
+.mixThumb {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 4px;
+    object-fit: cover;
+}
+
+.mix-title,
+.mixTitle {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.82rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.mix-meta,
+.mixMeta {
+    font-size: 0.72rem;
+    opacity: 0.65;
+}

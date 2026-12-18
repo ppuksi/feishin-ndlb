@@ -330,8 +330,138 @@ export interface DiscoverTopSong {
     cover?: string;
     durationMs?: number;
     owned?: boolean;
+    preview?: string;
     title: string;
 }
+
+export interface ChartItem {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    deezerId?: string;
+    durationMs?: number;
+    owned?: boolean;
+    preview?: string;
+    rank?: number;
+    title: string;
+}
+
+export interface ChartsResponse {
+    cached?: boolean;
+    count?: number;
+    error?: string;
+    generatedAt?: number;
+    genre?: string;
+    items?: ChartItem[];
+    label?: string;
+    playlist?: null | { id?: string; nbTracks?: number; title?: string };
+    source?: string;
+}
+
+/** GET /charts?genre=<key>[&limit=50] — Deezer genre chart or curated genre Top-100 playlist. */
+export const fetchCharts = async (
+    target: BridgeTarget,
+    genre: string,
+    limit = 50,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<ChartsResponse> => {
+    const params = new URLSearchParams({ genre, limit: String(limit) });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/charts?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as ChartsResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface RemixItem {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    durationMs?: number;
+    owned?: boolean;
+    preview?: string;
+    title: string;
+}
+
+export interface RemixesResponse {
+    count?: number;
+    error?: string;
+    items?: RemixItem[];
+    title?: string;
+}
+
+/** GET /remixes?title=&artist=&limit=10 — remix/extended variants of a track. */
+export const fetchRemixes = async (
+    target: BridgeTarget,
+    title: string,
+    artist: string,
+    limit = 10,
+    opts?: { signal?: AbortSignal },
+): Promise<RemixesResponse> => {
+    const params = new URLSearchParams({ artist, limit: String(limit), title });
+
+    const res = await fetch(`${target.baseUrl}/remixes?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as RemixesResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface MixItem {
+    channel?: string;
+    durationSec?: number;
+    id?: string;
+    thumbnail?: string;
+    title?: string;
+    url?: string;
+    views?: number;
+}
+
+export interface MixesResponse {
+    count?: number;
+    error?: string;
+    items?: MixItem[];
+    query?: string;
+}
+
+/** GET /mixes?q=&limit=12 — full mixes (host mixlane: yt-dlp search, >= 10 min). */
+export const fetchMixes = async (
+    target: BridgeTarget,
+    q: string,
+    limit = 12,
+    opts?: { signal?: AbortSignal },
+): Promise<MixesResponse> => {
+    const params = new URLSearchParams({ limit: String(limit), q });
+
+    const res = await fetch(`${target.baseUrl}/mixes?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as MixesResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
 
 export interface DiscoverTopSongs {
     artist?: { mbid?: string; name?: string };

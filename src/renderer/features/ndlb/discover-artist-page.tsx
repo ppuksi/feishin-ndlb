@@ -30,6 +30,7 @@ import {
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -528,6 +529,7 @@ const DiscoverArtistPage = () => {
                                                 {song.album || ''}
                                             </span>
                                         </div>
+                                        <PreviewButton title={song.title} url={song.preview} />
                                         {song.owned ? (
                                             <Badge variant="default">In library</Badge>
                                         ) : (
