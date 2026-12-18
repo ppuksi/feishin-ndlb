@@ -1178,6 +1178,12 @@ export const sidebarItems: SidebarItemType[] = [
     { disabled: false, id: 'Home', label: i18n.t('page.sidebar.home'), route: AppRoute.HOME },
     {
         disabled: false,
+        id: 'Discover',
+        label: i18n.t('page.sidebar.discover'),
+        route: AppRoute.DISCOVER,
+    },
+    {
+        disabled: false,
         id: 'Favorites',
         label: i18n.t('page.sidebar.favorites'),
         route: AppRoute.FAVORITES,
@@ -2931,10 +2937,30 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     });
                 }
 
+                if (version < 35) {
+                    // ndlb fork: Discover tab right after Home
+                    if (!state.general.sidebarItems.some((item) => item.id === 'Discover')) {
+                        const discoverItem = {
+                            disabled: false,
+                            id: 'Discover',
+                            label: i18n.t('page.sidebar.discover'),
+                            route: AppRoute.DISCOVER,
+                        };
+                        const homeIndex = state.general.sidebarItems.findIndex(
+                            (item) => item.id === 'Home',
+                        );
+                        if (homeIndex >= 0) {
+                            state.general.sidebarItems.splice(homeIndex + 1, 0, discoverItem);
+                        } else {
+                            state.general.sidebarItems.push(discoverItem);
+                        }
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 34,
+            version: 35,
         },
     ),
 );

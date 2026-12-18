@@ -1,0 +1,237 @@
+.page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-md);
+    width: 100%;
+    min-width: 0;
+    padding: var(--theme-spacing-md);
+    overflow-y: auto;
+}
+
+.header {
+    display: flex;
+    gap: var(--theme-spacing-md);
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+}
+
+.heading {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: baseline;
+    min-width: 0;
+}
+
+.title {
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.seed {
+    opacity: 0.7;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.header-actions,
+.headerActions {
+    display: flex;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    flex: none;
+}
+
+.info {
+    padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+    font-size: 0.9rem;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
+    min-width: 0;
+}
+
+.section-title,
+.sectionTitle {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: baseline;
+    font-weight: 600;
+    font-size: 1.05rem;
+}
+
+.source {
+    font-weight: 400;
+    font-size: 0.8rem;
+    opacity: 0.6;
+}
+
+.grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-sm);
+    align-items: stretch;
+    width: 100%;
+}
+
+.card {
+    display: flex;
+    flex: 0 0 200px;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 200px;
+    padding: var(--theme-spacing-sm);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+}
+
+.card-top,
+.cardTop {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.card-name,
+.cardName {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: default;
+}
+
+.clickable {
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--theme-colors-border);
+}
+
+.clickable:hover {
+    opacity: 0.8;
+}
+
+.comment {
+    font-size: 0.78rem;
+    opacity: 0.65;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.card-bottom,
+.cardBottom {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-start;
+}
+
+.request-note,
+.requestNote {
+    font-size: 0.75rem;
+    opacity: 0.75;
+}
+
+.request-error,
+.requestError {
+    font-size: 0.75rem;
+    color: var(--theme-colors-danger, #e5484d);
+}
+
+.chip-row,
+.chipRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-xs);
+}
+
+.chip {
+    padding: 4px 10px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+    color: inherit;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.chip:hover {
+    opacity: 0.8;
+}
+
+.song-list,
+.songList {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+}
+
+.song-row,
+.songRow {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    border-radius: var(--theme-radius-md);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.song-row:hover,
+.songRow:hover {
+    background: var(--theme-colors-surface);
+}
+
+.song-index,
+.songIndex {
+    opacity: 0.55;
+    font-size: 0.8rem;
+}
+
+.song-name,
+.songName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.song-meta,
+.songMeta {
+    font-size: 0.8rem;
+    opacity: 0.65;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.empty {
+    padding: var(--theme-spacing-sm) 0;
+    font-size: 0.85rem;
+    opacity: 0.65;
+}

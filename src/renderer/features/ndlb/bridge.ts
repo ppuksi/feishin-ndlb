@@ -221,6 +221,130 @@ export const requestDiscography = async (
     return data ?? {};
 };
 
+export interface DiscoverArtistRow {
+    albumCount: number;
+    artistId: null | string;
+    comment?: string;
+    mbid: string;
+    name: string;
+    owned: boolean;
+    score: number;
+}
+
+export interface DiscoverResponse {
+    algorithm?: string;
+    artist: { id?: string; mbid?: null | string; name?: string };
+    error?: string;
+    generatedAt?: null | number;
+    pending?: boolean;
+    similar: DiscoverArtistRow[];
+    source?: string;
+    stale?: boolean;
+}
+
+export interface RequestArtistResponse {
+    artist?: string;
+    count?: number;
+    error?: string;
+    failed?: { error?: string; title?: string }[];
+    lidarrArtistId?: number;
+    requested?: string[];
+}
+
+const DISCOVER_CACHE_TTL_MS = 300000; // 5 min; the bridge keeps the ListenBrainz rows 7 days
+
+const discoverCache = new Map<string, { at: number; data: DiscoverResponse }>();
+
+/**
+ * GET /discover: similar artists for `artistId`, or (no id) for a random owned artist the
+ * bridge picks. The bridge answers from its ListenBrainz cache instantly; this map only spares
+ * the round trip on quick back-and-forth navigation. A random seed is never cached here.
+ */
+export const fetchDiscover = async (
+    target: BridgeTarget,
+    artistId?: string,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<DiscoverResponse> => {
+    const cacheKey = artistId ? `${target.baseUrl}|${artistId}` : null;
+
+    if (cacheKey && !opts?.refresh) {
+        const hit = discoverCache.get(cacheKey);
+
+        if (hit && Date.now() - hit.at < DISCOVER_CACHE_TTL_MS) {
+            return hit.data;
+        }
+    }
+
+    const params = new URLSearchParams();
+
+    if (artistId) {
+        params.set('artist', artistId);
+    }
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const query = params.toString();
+    const res = await fetch(`${target.baseUrl}/discover${query ? `?${query}` : ''}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+
+    if (!res.ok) {
+        throw new Error(`bridge ${res.status}`);
+    }
+
+    const data = (await res.json()) as DiscoverResponse;
+
+    if (cacheKey && !data.error) {
+        discoverCache.set(cacheKey, { at: Date.now(), data });
+    }
+
+    return data;
+};
+
+/** POST /request-artist: add a Discover artist to Lidarr and grab its missing studio albums. */
+export const requestArtist = async (
+    target: BridgeTarget,
+    mbid: string,
+    timeoutMs = 180000,
+): Promise<RequestArtistResponse> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    let res: Response;
+    let data: (RequestArtistResponse & { error?: string }) | null;
+
+    try {
+        res = await fetch(`${target.baseUrl}/request-artist`, {
+            body: JSON.stringify({ mbid }),
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders(target),
+            },
+            method: 'POST',
+            signal: controller.signal,
+        });
+        data = (await res.json().catch(() => null)) as
+            | (RequestArtistResponse & { error?: string })
+            | null;
+    } catch (err) {
+        throw new Error(
+            err instanceof Error && err.name === 'AbortError'
+                ? 'bridge request timed out'
+                : 'bridge unreachable',
+        );
+    } finally {
+        window.clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
 export const coverArtUrl = (album: MissingAlbum): string | undefined => {
     if (album.cover && /^https?:\/\//i.test(album.cover)) {
         return album.cover;
