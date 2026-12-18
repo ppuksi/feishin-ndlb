@@ -96,21 +96,43 @@ const authHeaders = (target: BridgeTarget): Record<string, string> => {
     return target.token ? { 'X-NDLB-Token': target.token } : {};
 };
 
+const MISSING_CACHE_TTL_MS = 300000; // 5 min: the bridge caches /missing for 10 min anyway
+
+const missingCache = new Map<string, { at: number; data: MissingResponse }>();
+
 export const fetchMissing = async (
     target: BridgeTarget,
     artistId: string,
     signal?: AbortSignal,
+    opts?: { forceRefresh?: boolean },
 ): Promise<MissingResponse> => {
-    const res = await fetch(`${target.baseUrl}/missing?id=${encodeURIComponent(artistId)}`, {
-        headers: authHeaders(target),
-        signal,
-    });
+    const key = `${target.baseUrl}|${artistId}`;
+
+    if (!opts?.forceRefresh) {
+        const hit = missingCache.get(key);
+
+        if (hit && Date.now() - hit.at < MISSING_CACHE_TTL_MS) {
+            return hit.data;
+        }
+    }
+
+    const res = await fetch(
+        `${target.baseUrl}/missing?id=${encodeURIComponent(artistId)}${opts?.forceRefresh ? '&refresh=1' : ''}`,
+        {
+            headers: authHeaders(target),
+            signal,
+        },
+    );
 
     if (!res.ok) {
         throw new Error(`bridge ${res.status}`);
     }
 
-    return (await res.json()) as MissingResponse;
+    const data = (await res.json()) as MissingResponse;
+
+    missingCache.set(key, { at: Date.now(), data });
+
+    return data;
 };
 
 export const requestMissingAlbum = async (

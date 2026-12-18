@@ -113,7 +113,7 @@ export const MissingAlbumsSection = ({
         setStates({});
         setFailed(false);
 
-        fetchMissing(target, artistId, controller.signal)
+        fetchMissing(target, artistId, controller.signal, { forceRefresh: reload > 0 })
             .then((res) => {
                 if (!controller.signal.aborted) {
                     setData(res);
