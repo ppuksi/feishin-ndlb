@@ -247,6 +247,80 @@ export interface DiscoverResponse {
     stale?: boolean;
 }
 
+export interface DiscoverArtistInfo {
+    bio?: null | string;
+    sortName?: string;
+    disambiguation?: string;
+    type?: string;
+    gender?: string;
+    country?: string;
+    area?: string;
+    begin?: string;
+    end?: string;
+    ended?: boolean;
+    tags?: string[];
+    genres?: string[];
+    links?: { type: string; url: string }[];
+    image?: null | string;
+    mbid: string;
+    name: string;
+}
+
+export interface DiscoverAlbum {
+    cover?: string;
+    mbid: string;
+    owned?: boolean;
+    title: string;
+    year?: string;
+}
+
+export interface DiscoverArtistDetail {
+    albumCount?: number;
+    artist: DiscoverArtistInfo;
+    artistId?: null | string;
+    cached?: boolean;
+    discography?: DiscoverAlbum[];
+    error?: string;
+    generatedAt?: number;
+    matchedBy?: null | 'mbid' | 'name';
+    owned?: boolean;
+}
+
+/** GET /artist?mbid= — MusicBrainz/Wikipedia/Deezer detail + discography, ownership fresh. */
+export const fetchArtistDetail = async (
+    target: BridgeTarget,
+    mbid: string,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<DiscoverArtistDetail> => {
+    const params = new URLSearchParams({ mbid });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/artist?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+
+    if (!res.ok) {
+        throw new Error(`bridge ${res.status}`);
+    }
+
+    return (await res.json()) as DiscoverArtistDetail;
+};
+
+/** Cached artist picture (bridge 302s to the Deezer image; 404 → the img onError fallback). */
+export const artistImageUrl = (baseUrl: string, mbid: string, name?: string): string => {
+    const params = new URLSearchParams({ mbid });
+
+    if (name) {
+        params.set('name', name);
+    }
+
+    return `${baseUrl}/artist-image?${params.toString()}`;
+};
+
 export interface RequestArtistResponse {
     artist?: string;
     count?: number;

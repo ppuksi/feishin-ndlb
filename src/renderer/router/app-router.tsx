@@ -46,6 +46,8 @@ const HomeRoute = lazy(() => import('/@/renderer/features/home/routes/home-route
 
 const DiscoverRoute = lazy(() => import('/@/renderer/features/ndlb/discover-page'));
 
+const DiscoverArtistRoute = lazy(() => import('/@/renderer/features/ndlb/discover-artist-page'));
+
 const ArtistListRoute = lazy(() => import('/@/renderer/features/artists/routes/artist-list-route'));
 
 const AlbumArtistListRoute = lazy(
@@ -232,6 +234,10 @@ export const AppRouter = () => {
                                         <Route element={<HomeRoute />} index />
                                         <Route element={<HomeRoute />} path={AppRoute.HOME} />
                                         <Route element={<DiscoverRoute />} path={AppRoute.DISCOVER} />
+                                        <Route
+                                            element={<DiscoverArtistRoute />}
+                                            path={AppRoute.DISCOVER_ARTIST}
+                                        />
                                         <Route element={<SearchRoute />} path={AppRoute.SEARCH} />
                                         <Route
                                             element={<FavoritesRoute />}

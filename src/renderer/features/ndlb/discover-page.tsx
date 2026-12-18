@@ -20,6 +20,7 @@ import { generatePath, useNavigate } from 'react-router';
 import styles from './discover.module.css';
 
 import {
+    artistImageUrl,
     type BridgeTarget,
     type DiscoverArtistRow,
     fetchDiscover,
@@ -128,6 +129,13 @@ const DiscoverPage = () => {
             navigate(
                 generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, { albumArtistId: artistId }),
             );
+        },
+        [navigate],
+    );
+
+    const openDetail = useCallback(
+        (mbid: string) => {
+            navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid }));
         },
         [navigate],
     );
@@ -246,24 +254,29 @@ const DiscoverPage = () => {
                     <div className={styles.grid}>
                         {bridgeRows.map((row) => {
                             const req = requests[row.mbid];
-                            const navigateTo = row.owned && row.artistId;
 
                             return (
                                 <div className={styles.card} key={row.mbid}>
+                                    <div className={styles.cardImageBox}>
+                                        <img
+                                            alt={row.name}
+                                            className={styles.cardImage}
+                                            onError={(e) => {
+                                                (e.currentTarget as HTMLImageElement).style.display =
+                                                    'none';
+                                            }}
+                                            src={artistImageUrl(
+                                                (target as BridgeTarget).baseUrl,
+                                                row.mbid,
+                                                row.name,
+                                            )}
+                                        />
+                                    </div>
                                     <div className={styles.cardTop}>
                                         <button
-                                            className={`${styles.cardName} ${
-                                                navigateTo ? styles.clickable : ''
-                                            }`}
-                                            disabled={!navigateTo}
-                                            onClick={() =>
-                                                navigateTo && openArtist(row.artistId as string)
-                                            }
-                                            title={
-                                                navigateTo
-                                                    ? `Open ${row.name}`
-                                                    : `${row.name} is not in your library`
-                                            }
+                                            className={`${styles.cardName} ${styles.clickable}`}
+                                            onClick={() => openDetail(row.mbid)}
+                                            title={`Open ${row.name} (bio, discography)`}
                                             type="button"
                                         >
                                             {row.name}

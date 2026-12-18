@@ -235,3 +235,126 @@
     font-size: 0.85rem;
     opacity: 0.65;
 }
+
+/* --- Discover v2: artist pictures, detail page --- */
+.card-image-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 4px;
+    overflow: hidden;
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-border);
+}
+
+.card-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.image-fallback,
+.imageFallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: 2rem;
+    font-weight: 600;
+    opacity: 0.5;
+}
+
+.detail-header,
+.detailHeader {
+    display: flex;
+    gap: var(--theme-spacing-md);
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.detail-image-box,
+.detailImageBox {
+    flex: none;
+    width: 200px;
+    height: 200px;
+    overflow: hidden;
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-border);
+}
+
+.detail-image,
+.detailImage {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.detail-meta,
+.detailMeta {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.detail-sub,
+.detailSub {
+    font-size: 0.85rem;
+    opacity: 0.7;
+}
+
+.detail-facts,
+.detailFacts {
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+
+.detail-actions,
+.detailActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    margin-top: var(--theme-spacing-xs);
+}
+
+.tag-chip,
+.tagChip {
+    padding: 2px 8px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    opacity: 0.85;
+}
+
+.bio {
+    max-width: 900px;
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    opacity: 0.9;
+}
+
+.album-cover-box,
+.albumCoverBox {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 4px;
+    overflow: hidden;
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-border);
+}
+
+.album-cover,
+.albumCover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
