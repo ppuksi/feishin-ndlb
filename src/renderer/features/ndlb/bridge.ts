@@ -1,0 +1,148 @@
+/**
+ * Client for the navidrome-lidarr-bridge (the Navidrome-side "missing albums" service).
+ *
+ * The bridge base URL is resolved from the user data the operator writes into Feishin's
+ * electron-store under the key `ndlb` ({ baseUrl?, token?, enabled? }); when no baseUrl is
+ * configured it falls back to the current Navidrome host on port 8687.
+ *
+ * POST /request is guarded by the bridge (Origin allowlist + optional X-NDLB-Token header);
+ * the token is how a non-browser client authenticates.
+ */
+
+export interface MissingAlbum {
+    cover?: string;
+    id?: number;
+    mbid?: string;
+    requestable?: boolean;
+    requested?: boolean;
+    source?: string;
+    title: string;
+    type?: string;
+    year?: string;
+}
+
+export interface MissingResponse {
+    artist?: string;
+    artistMbid?: null | string;
+    held?: { title?: string; year?: string }[];
+    hint?: string;
+    monitored?: boolean;
+    missing?: MissingAlbum[];
+    owned?: number;
+}
+
+export interface NdlbConfig {
+    baseUrl?: string;
+    enabled?: boolean;
+    token?: string;
+}
+
+export interface BridgeTarget {
+    baseUrl: string;
+    token?: string;
+}
+
+const SETTINGS_KEY = 'ndlb';
+
+export const deriveBridgeUrl = (serverUrl: string | undefined): string | null => {
+    if (!serverUrl) {
+        return null;
+    }
+
+    try {
+        const url = new URL(serverUrl);
+
+        return `${url.protocol}//${url.hostname}:8687`;
+    } catch {
+        return null;
+    }
+};
+
+export const loadBridgeTarget = async (
+    serverUrl: string | undefined,
+): Promise<BridgeTarget | null> => {
+    let stored: NdlbConfig | null = null;
+
+    try {
+        stored = (await window.api.localSettings.get(SETTINGS_KEY)) as NdlbConfig | null;
+    } catch {
+        stored = null;
+    }
+
+    if (!stored) {
+        try {
+            stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || 'null') as NdlbConfig | null;
+        } catch {
+            stored = null;
+        }
+    }
+
+    if (stored?.enabled === false) {
+        return null;
+    }
+
+    const baseUrl = (stored?.baseUrl || deriveBridgeUrl(serverUrl) || '').replace(/\/+$/, '');
+
+    if (!baseUrl) {
+        return null;
+    }
+
+    return { baseUrl, token: stored?.token || undefined };
+};
+
+const authHeaders = (target: BridgeTarget): Record<string, string> => {
+    return target.token ? { 'X-NDLB-Token': target.token } : {};
+};
+
+export const fetchMissing = async (
+    target: BridgeTarget,
+    artistId: string,
+    signal?: AbortSignal,
+): Promise<MissingResponse> => {
+    const res = await fetch(`${target.baseUrl}/missing?id=${encodeURIComponent(artistId)}`, {
+        headers: authHeaders(target),
+        signal,
+    });
+
+    if (!res.ok) {
+        throw new Error(`bridge ${res.status}`);
+    }
+
+    return (await res.json()) as MissingResponse;
+};
+
+export const requestMissingAlbum = async (
+    target: BridgeTarget,
+    mbid: string,
+): Promise<{ albumId?: number; requested?: string }> => {
+    const res = await fetch(`${target.baseUrl}/request`, {
+        body: JSON.stringify({ mbid }),
+        headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders(target),
+        },
+        method: 'POST',
+    });
+
+    const data = (await res.json().catch(() => null)) as
+        | { albumId?: number; error?: string; requested?: string }
+        | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export const coverArtUrl = (album: MissingAlbum): string | undefined => {
+    if (album.cover) {
+        return album.cover;
+    }
+
+    if (album.mbid) {
+        return `https://coverartarchive.org/release-group/${album.mbid}/front-250`;
+    }
+
+    return undefined;
+};

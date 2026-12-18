@@ -106,7 +106,8 @@ export const store = new Store<any>({
     },
     cwd: storePath,
     defaults: {
-        disable_auto_updates: false,
+        // ndlb fork: never self-update, an upstream release would overwrite the fork
+        disable_auto_updates: true,
         enableNeteaseTranslation: false,
         global_media_hotkeys: true,
         lyrics: ['NetEase', 'lrclib.net'],

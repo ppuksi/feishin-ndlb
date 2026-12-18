@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 
+import ndlbStyles from '/@/renderer/features/ndlb/ndlb.module.css';
+import { MissingAlbumsSection } from '/@/renderer/features/ndlb/missing-albums-section';
 import { ListContext } from '/@/renderer/context/list-context';
 import { AlbumListContent } from '/@/renderer/features/albums/components/album-list-content';
 import { AlbumListHeader } from '/@/renderer/features/albums/components/album-list-header';
@@ -71,7 +73,14 @@ const AlbumListRoute = () => {
             <ListContext.Provider value={providerValue}>
                 <AlbumListHeader />
                 <ListWithSidebarContainer>
-                    <AlbumListContent />
+                    <div className={ndlbStyles.routeColumn}>
+                        {albumArtistId && (
+                            <MissingAlbumsSection artistId={albumArtistId} variant="strip" />
+                        )}
+                        <div className={ndlbStyles.routeList}>
+                            <AlbumListContent />
+                        </div>
+                    </div>
                 </ListWithSidebarContainer>
             </ListContext.Provider>
         </AnimatedPage>

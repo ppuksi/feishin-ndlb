@@ -1,0 +1,130 @@
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-md);
+    width: 100%;
+    min-width: 0;
+}
+
+.strip {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--theme-spacing-xs);
+    width: 100%;
+    min-width: 0;
+    padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.header {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--theme-spacing-md);
+    align-items: center;
+    min-width: 0;
+}
+
+.grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-md);
+    align-items: flex-start;
+    width: 100%;
+}
+
+.strip .grid {
+    flex-wrap: nowrap;
+    padding-bottom: var(--theme-spacing-xs);
+    overflow-x: auto;
+}
+
+.tile {
+    display: flex;
+    flex: 0 0 132px;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 132px;
+}
+
+.cover-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 132px;
+    height: 132px;
+    overflow: hidden;
+    background: var(--theme-colors-surface);
+    border-radius: var(--theme-radius-md, 6px);
+}
+
+.cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.55;
+    filter: grayscale(100%);
+}
+
+.cover-fallback {
+    width: 100%;
+    height: 100%;
+    background: var(--theme-colors-surface);
+    opacity: 0.5;
+}
+
+.not-owned {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    left: 4px;
+    padding: 1px 4px;
+    overflow: hidden;
+    font-size: 10px;
+    color: #fff;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+    background: rgb(0 0 0 / 55%);
+    border-radius: 4px;
+}
+
+.title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.action {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin-top: 2px;
+}
+
+.route-column {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+}
+
+.route-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}

@@ -1,0 +1,222 @@
+/**
+ * Missing albums section (navidrome-lidarr-bridge).
+ *
+ * Shows the studio albums an artist has that are NOT in the Navidrome library as greyed-out
+ * tiles with a Request button. The list comes from the bridge's /missing endpoint keyed on the
+ * Navidrome artist id (the same id the artist routes carry); pressing Request posts the
+ * MusicBrainz release-group id to /request, which marks the album monitored in Lidarr and
+ * starts a search. Nothing here runs unless a bridge is reachable.
+ */
+import { useCallback, useEffect, useState } from 'react';
+
+import styles from './ndlb.module.css';
+
+import {
+    coverArtUrl,
+    fetchMissing,
+    loadBridgeTarget,
+    type MissingAlbum,
+    type MissingResponse,
+    type BridgeTarget,
+    requestMissingAlbum,
+} from '/@/renderer/features/ndlb/bridge';
+import { useCurrentServer } from '/@/renderer/store';
+import { Badge } from '/@/shared/components/badge/badge';
+import { Button } from '/@/shared/components/button/button';
+import { Group } from '/@/shared/components/group/group';
+import { Stack } from '/@/shared/components/stack/stack';
+import { Text } from '/@/shared/components/text/text';
+import { TextTitle } from '/@/shared/components/text-title/text-title';
+import { ServerType } from '/@/shared/types/domain-types';
+
+type RequestState = 'error' | 'idle' | 'pending' | 'requested';
+
+interface MissingAlbumsSectionProps {
+    artistId: string;
+    /** 'section' = block used on the artist page; 'strip' = compact band above the discography list */
+    variant?: 'section' | 'strip';
+}
+
+export const MissingAlbumsSection = ({
+    artistId,
+    variant = 'section',
+}: MissingAlbumsSectionProps) => {
+    const server = useCurrentServer();
+    const serverUrl = server?.url;
+    const serverType = server?.type;
+
+    // undefined = config not resolved yet, null = no bridge configured
+    const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
+    const [data, setData] = useState<MissingResponse | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [states, setStates] = useState<Record<string, RequestState>>({});
+
+    useEffect(() => {
+        let cancelled = false;
+
+        loadBridgeTarget(serverUrl).then((resolved) => {
+            if (!cancelled) {
+                setTarget(resolved);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
+
+    useEffect(() => {
+        if (serverType !== ServerType.NAVIDROME) {
+            return undefined;
+        }
+
+        // config still loading, or no bridge configured: stay silent
+        if (target === undefined) {
+            return undefined;
+        }
+
+        if (!target) {
+            setData(null);
+
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        setFailed(false);
+
+        fetchMissing(target, artistId, controller.signal)
+            .then((res) => {
+                if (!controller.signal.aborted) {
+                    setData(res);
+                }
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) {
+                    setData(null);
+                    setFailed(true);
+                }
+            });
+
+        return () => {
+            controller.abort();
+        };
+    }, [artistId, serverType, target]);
+
+    const handleRequest = useCallback(
+        async (album: MissingAlbum) => {
+            if (!target || !album.mbid) {
+                return;
+            }
+
+            const mbid = album.mbid;
+            setStates((prev) => ({ ...prev, [mbid]: 'pending' }));
+
+            try {
+                await requestMissingAlbum(target, mbid);
+                setStates((prev) => ({ ...prev, [mbid]: 'requested' }));
+            } catch {
+                setStates((prev) => ({ ...prev, [mbid]: 'error' }));
+            }
+        },
+        [target],
+    );
+
+    if (serverType !== ServerType.NAVIDROME || !target) {
+        return null;
+    }
+
+    const missing = data?.missing ?? [];
+    const loading = data === null;
+
+    if (failed) {
+        return null;
+    }
+
+    if (!loading && missing.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className={variant === 'strip' ? styles.strip : styles.section}>
+            <div className={styles.header}>
+                <Group gap="md">
+                    <TextTitle fw={700} order={variant === 'strip' ? 4 : 3}>
+                        Missing albums
+                    </TextTitle>
+                    {!loading && <Badge variant="default">{missing.length}</Badge>}
+                </Group>
+            </div>
+            {loading ? (
+                <Text isMuted size="sm">
+                    Checking the library for albums that are not in it...
+                </Text>
+            ) : (
+                <Stack gap="xs">
+                    <div className={styles.grid}>
+                        {missing.map((album) => {
+                        const key = album.mbid || `${album.title}-${album.year ?? ''}`;
+                        const state: RequestState =
+                            states[album.mbid ?? ''] ??
+                            (album.requested ? 'requested' : 'idle');
+                        const cover = coverArtUrl(album);
+                        const requestable = Boolean(album.mbid) && album.requestable !== false;
+
+                        return (
+                            <div className={styles.tile} key={key}>
+                                <div className={styles.coverBox}>
+                                    {cover ? (
+                                        <img
+                                            alt=""
+                                            className={styles.cover}
+                                            loading="lazy"
+                                            src={cover}
+                                        />
+                                    ) : (
+                                        <div className={styles.coverFallback} />
+                                    )}
+                                    <span className={styles.notOwned}>Not in library</span>
+                                </div>
+                                <Text className={styles.title} fw={600} size="xs">
+                                    {album.title}
+                                </Text>
+                                <Text className={styles.meta} isMuted size="xs">
+                                    {[album.year, album.type || 'Album']
+                                        .filter(Boolean)
+                                        .join(' ')}
+                                </Text>
+                                {requestable ? (
+                                    <div className={styles.action}>
+                                        <Button
+                                            disabled={
+                                                state === 'pending' || state === 'requested'
+                                            }
+                                            onClick={() => handleRequest(album)}
+                                            size="xs"
+                                            variant="subtle"
+                                            w="100%"
+                                        >
+                                            {state === 'requested'
+                                                ? 'Requested'
+                                                : state === 'pending'
+                                                  ? 'Requesting...'
+                                                  : state === 'error'
+                                                    ? 'Retry request'
+                                                    : 'Request'}
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <Text isMuted size="xs">
+                                        no MusicBrainz id
+                                    </Text>
+                                )}
+                            </div>
+                        );
+                        })}
+                    </div>
+                </Stack>
+            )}
+        </div>
+    );
+};
+
+export default MissingAlbumsSection;

@@ -24,6 +24,7 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
+import { MissingAlbumsSection } from '/@/renderer/features/ndlb/missing-albums-section';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     ListConfigMenu,
@@ -1269,6 +1270,9 @@ export const AlbumArtistDetailContent = ({
                         />
                     )}
                     <ArtistAlbums albumsQuery={albumsQuery} order={itemOrder.recentAlbums} />
+                    <Grid.Col order={(itemOrder.recentAlbums ?? 0) + 0.25} span={12}>
+                        <MissingAlbumsSection artistId={routeId} />
+                    </Grid.Col>
                     {enabledItem.similarArtists && (
                         <AlbumArtistMetadataSimilarArtists
                             order={itemOrder.similarArtists}
