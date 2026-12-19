@@ -19,7 +19,6 @@ import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
-import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import {
     artistImageUrl,
@@ -27,7 +26,9 @@ import {
     type DiscoverArtistRow,
     type DiscoverMode,
     fetchDiscover,
+    fetchLatest,
     fetchSimilarSongs,
+    fetchTopSongs,
     loadBridgeTarget,
     requestArtist,
     searchArtists,
@@ -35,12 +36,12 @@ import {
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServer, usePlayerSong, usePlayerStore } from '/@/renderer/store';
+import { useCurrentServer, usePlayerSong } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
-import { LibraryItem, ServerType, type Song } from '/@/shared/types/domain-types';
+import { ServerType } from '/@/shared/types/domain-types';
 
 type RequestState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
 
@@ -142,18 +143,27 @@ const DiscoverPage = () => {
         enabled: !!seedId && !!serverId,
     });
 
+    // Top songs come from Deezer through the bridge (owned flags computed against the library),
+    // NOT Navidrome getTopSongs: that one can only return songs you already own.
     const topSongsQuery = useQuery({
-        ...artistsQueries.topSongs({
-            query: {
-                artist: seedName || '',
-                artistId: seedId as string,
-                limit: 10,
-                type: 'community',
-            },
-            serverId: serverId as string,
-        }),
-        // Navidrome answers getTopSongs without 'artist' with 400 missing parameter: wait for the name
-        enabled: !!seedId && !!serverId && !!seedName,
+        enabled: !!target && !!seedName && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) =>
+            fetchTopSongs(
+                target as BridgeTarget,
+                discoverQuery.data?.artist?.mbid || '',
+                seedName as string,
+                20,
+                { signal },
+            ),
+        queryKey: [
+            'ndlb',
+            'top-songs',
+            target?.baseUrl,
+            discoverQuery.data?.artist?.mbid || seedName,
+            seedName,
+        ],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
     });
 
     // Fresh suggestions, not the library's own shelves: the bridge walks the explore engine's
@@ -168,6 +178,18 @@ const DiscoverPage = () => {
     });
 
     const similarSongs = similarSongsQuery.data?.items ?? [];
+
+    // Bottom strip: what the store learned or saw released most recently (artists, albums, songs).
+    const latestQuery = useQuery({
+        enabled: !!target && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) => fetchLatest(target as BridgeTarget, 12, { signal }),
+        queryKey: ['ndlb', 'latest', target?.baseUrl],
+        retry: 1,
+        staleTime: 10 * 60 * 1000,
+    });
+    const latestArtists = latestQuery.data?.artists ?? [];
+    const latestAlbums = latestQuery.data?.albums ?? [];
+    const latestSongs = latestQuery.data?.songs ?? [];
 
     const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
     const songBusy = useRef<Record<string, boolean>>({});
@@ -203,7 +225,7 @@ const DiscoverPage = () => {
         },
         [navigate],
     );
-    const topSongs = topSongsQuery.data?.items ?? [];
+    const topSongs = topSongsQuery.data?.songs ?? [];
 
     const shuffle = useCallback(() => {
         setExplicit({ id: undefined, nonce: (explicit?.nonce ?? 0) + 1 });
@@ -238,10 +260,6 @@ const DiscoverPage = () => {
         },
         [navigate, openDetail],
     );
-
-    const playSongs = useCallback((songs: Song[], index: number) => {
-        usePlayerStore.getState().setQueue(songs, index);
-    }, []);
 
     const requestRow = useCallback(
         async (row: DiscoverArtistRow) => {
@@ -582,20 +600,55 @@ const DiscoverPage = () => {
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>Top songs</span>
-                    <span className={styles.source}>via Navidrome</span>
+                    <span className={styles.source}>
+                        via Deezer
+                        {topSongs.length > 0
+                            ? ` · ${topSongs.filter((s) => !s.owned).length} to fetch`
+                            : ''}
+                    </span>
                 </div>
                 {topSongsQuery.isLoading ? (
                     <Spinner container size={22} />
+                ) : topSongsQuery.error ? (
+                    <div className={styles.empty}>
+                        Top songs lookup failed:{' '}
+                        {topSongsQuery.error instanceof Error
+                            ? topSongsQuery.error.message
+                            : 'unknown'}
+                    </div>
                 ) : topSongs.length > 0 ? (
-                    <div className={styles.songList}>
-                        {topSongs.map((song, index) => (
-                            <SongRow
-                                index={index}
-                                key={song.id}
-                                onPlay={() => playSongs(topSongs, index)}
-                                song={song}
-                            />
-                        ))}
+                    <div>
+                        {topSongs.map((song) => {
+                            const key = `top|${song.artist || ''}|${song.title}`;
+
+                            return (
+                                <TrackRow
+                                    key={key}
+                                    onFetch={() =>
+                                        fetchSimilarSong(
+                                            key,
+                                            song.artist || seedName || '',
+                                            song.title,
+                                        )
+                                    }
+                                    onOpenArtist={openArtistName}
+                                    row={{
+                                        album: song.album,
+                                        artist: song.artist,
+                                        cover: song.cover,
+                                        deezerId: song.deezerId,
+                                        durationMs: song.durationMs,
+                                        owned: song.owned,
+                                        preview: song.preview,
+                                        songId: song.songId,
+                                        title: song.title,
+                                    }}
+                                    serverId={serverId}
+                                    state={songStates[key]}
+                                    target={target}
+                                />
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className={styles.empty}>No top songs for this seed.</div>
@@ -639,33 +692,142 @@ const DiscoverPage = () => {
                     </div>
                 )}
             </section>
+
+            <section className={styles.section}>
+                <div className={styles.sectionTitle}>
+                    <span>Latest discoveries</span>
+                    <span className={styles.source}>
+                        newest artists · newest albums · newest tracks
+                    </span>
+                </div>
+                {latestQuery.isLoading ? (
+                    <Spinner container size={22} />
+                ) : latestQuery.error ? (
+                    <div className={styles.empty}>
+                        Latest discoveries lookup failed:{' '}
+                        {latestQuery.error instanceof Error ? latestQuery.error.message : 'unknown'}
+                    </div>
+                ) : (
+                    <>
+                        {latestArtists.length > 0 ? (
+                            <>
+                                <div className={styles.info}>New artists</div>
+                                <div className={styles.grid}>
+                                    {latestArtists.map((a) => (
+                                        <div className={styles.card} key={a.mbid}>
+                                            <div className={styles.cardImageBox}>
+                                                {a.image ? (
+                                                    <img
+                                                        alt={a.name}
+                                                        className={styles.cardImage}
+                                                        loading="lazy"
+                                                        onError={(e) => {
+                                                            (
+                                                                e.currentTarget as HTMLImageElement
+                                                            ).style.display = 'none';
+                                                        }}
+                                                        src={a.image}
+                                                    />
+                                                ) : null}
+                                            </div>
+                                            <div className={styles.cardTop}>
+                                                <button
+                                                    className={`${styles.cardName} ${styles.clickable}`}
+                                                    onClick={() => openDetail(a.mbid)}
+                                                    title={`Open ${a.name} (bio, discography)`}
+                                                    type="button"
+                                                >
+                                                    {a.name}
+                                                </button>
+                                                {a.owned ? (
+                                                    <Badge variant="default">In library</Badge>
+                                                ) : null}
+                                            </div>
+                                            <div className={styles.comment}>
+                                                {[a.country, ...(a.genres || [])]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : null}
+
+                        {latestAlbums.length > 0 ? (
+                            <>
+                                <div className={styles.info}>New albums</div>
+                                <div className={styles.grid}>
+                                    {latestAlbums.map((al) => (
+                                        <div className={styles.card} key={al.mbid}>
+                                            <div className={styles.cardImageBox}>
+                                                {al.cover ? (
+                                                    <img
+                                                        alt={al.title}
+                                                        className={styles.cardImage}
+                                                        loading="lazy"
+                                                        onError={(e) => {
+                                                            (
+                                                                e.currentTarget as HTMLImageElement
+                                                            ).style.display = 'none';
+                                                        }}
+                                                        src={al.cover}
+                                                    />
+                                                ) : null}
+                                            </div>
+                                            <div className={styles.cardTop}>
+                                                <button
+                                                    className={`${styles.cardName} ${styles.clickable}`}
+                                                    onClick={() =>
+                                                        navigate(
+                                                            generatePath(AppRoute.DISCOVER_ALBUM, {
+                                                                rgMbid: al.mbid,
+                                                            }),
+                                                        )
+                                                    }
+                                                    title={`Open ${al.title}`}
+                                                    type="button"
+                                                >
+                                                    {al.title}
+                                                </button>
+                                            </div>
+                                            <div className={styles.comment}>
+                                                {[al.artist, al.date].filter(Boolean).join(' · ')}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : null}
+
+                        {latestSongs.length > 0 ? (
+                            <>
+                                <div className={styles.info}>New tracks</div>
+                                <div className={styles.songList}>
+                                    {latestSongs.map((song) => (
+                                        <div
+                                            className={styles.songRowStatic}
+                                            key={`${song.artist || ''}|${song.title}`}
+                                        >
+                                            <div className={styles.songCols}>
+                                                <span className={styles.songName}>
+                                                    {song.title}
+                                                </span>
+                                                <span className={styles.songMeta}>
+                                                    {[song.artist, song.published?.slice(0, 10)]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : null}
+                    </>
+                )}
+            </section>
         </div>
-    );
-};
-
-const SongRow = ({ index, onPlay, song }: { index: number; onPlay: () => void; song: Song }) => {
-    const cover = getItemImageUrl({
-        id: song.imageId ?? undefined,
-        itemType: LibraryItem.SONG,
-        size: 80,
-    });
-
-    return (
-        <button className={`${styles.trackRow} ${styles.plainRow}`} onClick={onPlay} type="button">
-            <span className={styles.trackRank}>{index + 1}</span>
-            {cover ? (
-                <img alt="" className={styles.trackCover} loading="lazy" src={cover} />
-            ) : (
-                <span className={styles.trackCoverEmpty} />
-            )}
-            <span className={styles.songCols}>
-                <span className={styles.songName}>{song.name}</span>
-                <span className={styles.songMeta}>
-                    {song.albumArtistName || song.artistName}
-                    {song.album ? ` · ${song.album}` : ''}
-                </span>
-            </span>
-        </button>
     );
 };
 

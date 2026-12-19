@@ -536,8 +536,12 @@ export interface ChartsResponse {
     genre?: string;
     items?: ChartItem[];
     label?: string;
+    note?: string;
+    /** the bridge has never fetched this genre yet and is doing it in the background */
+    pending?: boolean;
     playlist?: null | { id?: string; nbTracks?: number; title?: string };
     source?: string;
+    stale?: boolean;
 }
 
 /** GET /charts?genre=<key>[&limit=50] — Deezer genre chart or curated genre Top-100 playlist. */
@@ -1440,4 +1444,62 @@ export const fetchSimilarSongs = async (
     }
 
     return data ?? { items: [] };
+};
+
+export interface LatestAlbumRow {
+    artist?: string;
+    artistMbid?: string;
+    cover?: string;
+    date?: string;
+    mbid: string;
+    title: string;
+}
+
+/** New pieces of GET /latest — what the store learned or saw released most recently. */
+export interface LatestArtistRow {
+    artistId?: null | string;
+    country?: string;
+    genres?: string[];
+    image?: string;
+    mbid: string;
+    name: string;
+    owned?: boolean;
+}
+
+export interface LatestResponse {
+    albums?: LatestAlbumRow[];
+    artists?: LatestArtistRow[];
+    cached?: boolean;
+    error?: string;
+    generatedAt?: number;
+    songs?: LatestSongRow[];
+}
+
+export interface LatestSongRow {
+    artist?: string;
+    genre?: string;
+    link?: string;
+    published?: string;
+    source?: string;
+    title: string;
+}
+
+/** GET /latest?limit= — new artists (by enrich time), new albums (by release date), feed tracks. */
+export const fetchLatest = async (
+    target: BridgeTarget,
+    limit = 12,
+    opts?: { signal?: AbortSignal },
+): Promise<LatestResponse> => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    const res = await fetch(`${target.baseUrl}/latest?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as LatestResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
 };

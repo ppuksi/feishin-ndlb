@@ -212,6 +212,9 @@ const DiscoverChartsPage = () => {
                 { signal },
             ),
         queryKey: ['ndlb', 'charts', target?.baseUrl, genre],
+        // The bridge builds charts in the background and answers "pending" the first time a genre
+        // is ever asked for: poll a few times instead of making the user press anything.
+        refetchInterval: (query) => (query.state.data?.pending ? 5000 : false),
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
@@ -463,6 +466,11 @@ const DiscoverChartsPage = () => {
                             {chartsQuery.error instanceof Error
                                 ? chartsQuery.error.message
                                 : charts?.error || 'unknown'}
+                        </div>
+                    ) : charts?.pending ? (
+                        <div className={styles.info}>
+                            The bridge is fetching this chart in the background. It appears on its
+                            own in a few seconds.
                         </div>
                     ) : items.length === 0 ? (
                         <div className={styles.empty}>No tracks for this genre.</div>
