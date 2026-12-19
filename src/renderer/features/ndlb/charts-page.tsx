@@ -426,7 +426,7 @@ const DiscoverChartsPage = () => {
                                         >
                                             {badge}
                                         </span>
-                                        {renderRow(`m:${key}`, {
+                                        {renderRow(key, {
                                             album: mv.label,
                                             artist: mv.artist,
                                             cover: mv.cover,
@@ -482,13 +482,15 @@ const DiscoverChartsPage = () => {
                                 <div key={key}>
                                     <div className={styles.chartRowWrap}>
                                         {renderRow(`c:${key}`, item)}
-                                        <Button
-                                            onClick={() => setExpanded(open ? null : key)}
-                                            size="xs"
-                                            variant="subtle"
-                                        >
-                                            {open ? 'Hide remixes' : 'Remixes'}
-                                        </Button>
+                                        {charts?.source === 'beatport-releases' ? null : (
+                                            <Button
+                                                onClick={() => setExpanded(open ? null : key)}
+                                                size="xs"
+                                                variant="subtle"
+                                            >
+                                                {open ? 'Hide remixes' : 'Remixes'}
+                                            </Button>
+                                        )}
                                     </div>
                                     {open ? (
                                         <div className={styles.remixBox}>
