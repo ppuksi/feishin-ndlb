@@ -21,20 +21,16 @@ import {
     type BridgeTarget,
     type ChartItem,
     fetchCharts,
-    fetchFreshPreview,
-    fetchLibPreview,
     fetchMixes,
     fetchMovers,
-    fetchRemixes,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
 import { mixDateLabel, sortMixes } from '/@/renderer/features/ndlb/mix-utils';
-import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
-import { Badge } from '/@/shared/components/badge/badge';
-import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { ServerType } from '/@/shared/types/domain-types';
 
@@ -160,7 +156,7 @@ const DiscoverChartsPage = () => {
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [genre, setGenre] = useState('all');
     const [mixSource, setMixSource] = useState<'mixcloud' | 'soundcloud' | 'youtube'>('youtube');
-    const [expanded, setExpanded] = useState<null | string>(null);
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
     const busy = useRef<Record<string, boolean>>({});
     const generations = useRef<Record<string, number>>({});
@@ -239,30 +235,6 @@ const DiscoverChartsPage = () => {
         staleTime: 30 * 60 * 1000,
     });
 
-    const remixMatch = (() => {
-        if (!expanded || !chartsQuery.data?.items) {
-            return null;
-        }
-        const item = chartsQuery.data.items.find((it) => `${it.title}|${it.artist}` === expanded);
-
-        return item ? { artist: item.artist || '', title: item.title } : null;
-    })();
-
-    const remixesQuery = useQuery({
-        enabled: !!target && !!remixMatch,
-        queryFn: ({ signal }) =>
-            fetchRemixes(
-                target as BridgeTarget,
-                remixMatch?.title || '',
-                remixMatch?.artist || '',
-                10,
-                { signal },
-            ),
-        queryKey: ['ndlb', 'remixes', target?.baseUrl, expanded],
-        retry: 1,
-        staleTime: 30 * 60 * 1000,
-    });
-
     const fetchRow = useCallback(
         async (key: string, artist: string, title: string) => {
             if (!target || busy.current[key]) {
@@ -334,108 +306,21 @@ const DiscoverChartsPage = () => {
     const items = charts?.items ?? [];
     const mixes = sortMixes(mixesQuery.data?.items ?? [], 'top');
 
-    const renderRow = (
-        key: string,
-        row: {
-            album?: string;
-            artist?: string;
-            cover?: string;
-            deezerId?: string;
-            owned?: boolean;
-            preview?: string;
-            rank?: number;
-            songId?: string;
-            title: string;
-        },
-        opts?: { sub?: boolean },
-    ) => {
-        const state = rowStates[key];
-        const pending = state?.state === 'pending';
-        const done = state?.state === 'success';
-
-        return (
-            <div className={opts?.sub ? styles.remixRow : styles.chartRow} key={key}>
-                {row.rank ? <span className={styles.chartRank}>{row.rank}</span> : null}
-                {!opts?.sub && row.cover ? (
-                    <img
-                        alt=""
-                        className={styles.chartCover}
-                        onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).style.display = 'none';
-                        }}
-                        src={row.cover}
-                    />
-                ) : null}
-                <div className={styles.chartCols}>
-                    <button
-                        className={`${styles.chartTitle} ${styles.textLink}`}
-                        onClick={() => openArtist(row.artist)}
-                        title={
-                            row.artist
-                                ? `Open ${row.artist}: albums, top songs, remixes and DJ sets`
-                                : row.title
-                        }
-                        type="button"
-                    >
-                        {row.title}
-                    </button>
-                    <span className={styles.chartMeta}>
-                        {row.artist ? (
-                            <button
-                                className={`${styles.textLink} ${styles.metaLink}`}
-                                onClick={() => openArtist(row.artist)}
-                                title={`Open ${row.artist}`}
-                                type="button"
-                            >
-                                {row.artist}
-                            </button>
-                        ) : null}
-                        {row.artist && row.album ? ' · ' : ''}
-                        {row.album || ''}
-                    </span>
-                </div>
-                <PreviewButton
-                    lazy={
-                        target
-                            ? row.owned && row.songId
-                                ? () => fetchLibPreview(target, row.songId as string)
-                                : row.deezerId
-                                  ? () => fetchFreshPreview(target, row.deezerId as string)
-                                  : row.songId
-                                    ? () => fetchLibPreview(target, row.songId as string)
-                                    : undefined
-                            : undefined
-                    }
-                    maxSeconds={row.owned && row.songId ? 30 : row.deezerId ? undefined : 30}
-                    title={row.title}
-                    url={row.preview}
-                />
-                <span className={styles.actionSlot}>
-                    {row.owned ? (
-                        <Badge variant="default">In library</Badge>
-                    ) : charts?.source === 'beatport-releases' ? null : (
-                        <>
-                            <Button
-                                disabled={pending || done}
-                                onClick={() => fetchRow(key, row.artist || '', row.title)}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                {pending
-                                    ? state?.label || 'Working…'
-                                    : done
-                                      ? state?.label || 'Done'
-                                      : 'Fetch'}
-                            </Button>
-                            {state?.state === 'error' ? (
-                                <span className={styles.requestError}>{state.label}</span>
-                            ) : null}
-                        </>
-                    )}
-                </span>
-            </div>
-        );
-    };
+    const renderRow = (key: string, row: ChartItem) => (
+        <TrackRow
+            hideFetch={charts?.source === 'beatport-releases'}
+            key={key}
+            onFetch={() => fetchRow(key, row.artist || '', row.title)}
+            onOpenArtist={openArtist}
+            onRemix={
+                remixesAllowed ? (artist, title) => setRemixTarget({ artist, title }) : undefined
+            }
+            row={row}
+            serverId={server?.id}
+            state={rowStates[key]}
+            target={target}
+        />
+    );
 
     return (
         <div className={styles.page}>
@@ -451,7 +336,6 @@ const DiscoverChartsPage = () => {
                                 key={g.key}
                                 onClick={() => {
                                     setGenre(g.key);
-                                    setExpanded(null);
                                 }}
                                 type="button"
                             >
@@ -569,60 +453,8 @@ const DiscoverChartsPage = () => {
                         <div className={styles.songList}>
                             {items.map((item: ChartItem) => {
                                 const key = `${item.title}|${item.artist}`;
-                                const open = expanded === key;
 
-                                return (
-                                    <div key={key}>
-                                        <div className={styles.chartRowWrap}>
-                                            {renderRow(`c:${key}`, item)}
-                                            {charts?.source === 'beatport-releases' ||
-                                            !remixesAllowed ? null : (
-                                                <Button
-                                                    onClick={() => setExpanded(open ? null : key)}
-                                                    size="xs"
-                                                    variant="subtle"
-                                                >
-                                                    {open ? 'Hide remixes' : 'Remixes'}
-                                                </Button>
-                                            )}
-                                        </div>
-                                        {open ? (
-                                            <div className={styles.remixBox}>
-                                                {remixesQuery.isLoading ? (
-                                                    <Spinner container size={18} />
-                                                ) : remixesQuery.error ||
-                                                  remixesQuery.data?.error ? (
-                                                    <span className={styles.requestError}>
-                                                        Remixes lookup failed:{' '}
-                                                        {remixesQuery.error instanceof Error
-                                                            ? remixesQuery.error.message
-                                                            : remixesQuery.data?.error}
-                                                    </span>
-                                                ) : (remixesQuery.data?.items || []).length ===
-                                                  0 ? (
-                                                    <span className={styles.empty}>
-                                                        No remixes found for this track.
-                                                    </span>
-                                                ) : (
-                                                    (remixesQuery.data?.items || []).map((rx) =>
-                                                        renderRow(
-                                                            `r:${rx.title}|${rx.artist}`,
-                                                            {
-                                                                album: rx.album,
-                                                                artist: rx.artist,
-                                                                deezerId: rx.deezerId,
-                                                                owned: rx.owned,
-                                                                preview: rx.preview,
-                                                                title: rx.title,
-                                                            },
-                                                            { sub: true },
-                                                        ),
-                                                    )
-                                                )}
-                                            </div>
-                                        ) : null}
-                                    </div>
-                                );
+                                return renderRow(`c:${key}`, item);
                             })}
                         </div>
                     )}
@@ -708,6 +540,13 @@ const DiscoverChartsPage = () => {
                         </div>
                     )}
                 </section>
+            ) : null}
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
             ) : null}
         </div>
     );

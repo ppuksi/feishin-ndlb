@@ -2,28 +2,34 @@
  * Discover tag page (/discover/tag?tag=...) — a genre dive.
  *
  * A MusicBrainz tag on an artist page ("hard trance", "big room house", "dutch trance") is a
- * button and lands here. Two blocks:
- *  - artists: bridge `GET /genre?tag=` (MusicBrainz artist tag search) with an In-library badge;
- *  - when the tag maps to one of the curated chart genres, the top tracks of that chart
- *    (`GET /charts?genre=<key>`), each opening the artist page.
- * A tag no source knows says so instead of showing a dead button.
+ * button and lands here. What the page shows:
+ *  - Top tracks: the genre's chart lane (Deezer / Beatport / Traxsource top list), rendered
+ *    with the SAME TrackRow as Discover and Charts: cover, clickable title/artist, golden R,
+ *    preview, golden play when owned, Fetch when not;
+ *  - Top artists in this genre: tallied from that chart's tracks. NOT the MusicBrainz tag
+ *    search: MB tags list "Various Artists", Prince and Queen under "house" (the owner called it
+ *    out) — the chart tells who actually makes the genre right now;
+ *  - Similar genres (musicdb tag co-occurrence), New in this tag (releases, last 180 days) and
+ *    chart movers.
+ * An unmapped tag with no hub data says so instead of showing a dead page.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './discover.module.css';
 
 import {
     type BridgeTarget,
+    type ChartItem,
     fetchCharts,
-    fetchFreshPreview,
     fetchGenre,
     fetchGenreHub,
-    fetchLibPreview,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
-import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
+import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -58,6 +64,30 @@ const TAG_CHART_ALIASES: Record<string, { genre: string; label: string }> = {
     'vocal trance': { genre: 'trance', label: 'Trance' },
 };
 
+interface GenreArtist {
+    name: string;
+    owned: boolean;
+    tracks: number;
+}
+
+/** Chart source slug -> readable label (the lane names are internal). */
+const chartSourceLabel = (source?: string): string => {
+    switch (source) {
+        case 'beatport':
+            return 'Beatport chart';
+        case 'beatport-releases':
+            return 'Beatport releases';
+        case 'deezer-playlist':
+            return 'Deezer chart';
+        case 'kworb-spotify':
+            return 'Spotify chart (kworb.net)';
+        case 'traxsource':
+            return 'Traxsource chart';
+        default:
+            return 'the chart lane';
+    }
+};
+
 const DiscoverTagPage = () => {
     const [searchParams] = useSearchParams();
     const tag = searchParams.get('tag') || '';
@@ -65,6 +95,10 @@ const DiscoverTagPage = () => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
+    const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
+    const busy = useRef<Record<string, boolean>>({});
+    const generations = useRef<Record<string, number>>({});
 
     useEffect(() => {
         let cancelled = false;
@@ -84,8 +118,8 @@ const DiscoverTagPage = () => {
 
     const query = useQuery({
         enabled: canQuery,
-        queryFn: ({ signal }) => fetchGenre(target as BridgeTarget, tag, 30, { signal }),
-        queryKey: ['ndlb', 'genre', target?.baseUrl, tag],
+        queryFn: ({ signal }) => fetchGenre(target as BridgeTarget, tag, 5, { signal }),
+        queryKey: ['ndlb', 'genre-probe', target?.baseUrl, tag],
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
@@ -103,11 +137,77 @@ const DiscoverTagPage = () => {
 
     const chartQuery = useQuery({
         enabled: canQuery && !!mappedGenre,
-        queryFn: ({ signal }) => fetchCharts(target as BridgeTarget, mappedGenre, 10, { signal }),
+        queryFn: ({ signal }) => fetchCharts(target as BridgeTarget, mappedGenre, 15, { signal }),
         queryKey: ['ndlb', 'genre-chart', target?.baseUrl, mappedGenre],
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
+
+    const fetchRow = useCallback(
+        async (key: string, artist: string, title: string) => {
+            if (!target || busy.current[key]) {
+                return;
+            }
+            busy.current[key] = true;
+            const generation = (generations.current[key] ?? 0) + 1;
+            generations.current[key] = generation;
+            const alive = () => generations.current[key] === generation;
+            try {
+                await fetchSingleTrack(
+                    target,
+                    artist,
+                    title,
+                    (next) => {
+                        if (alive()) {
+                            setRowStates((prev) => ({ ...prev, [key]: next }));
+                        }
+                    },
+                    alive,
+                );
+            } finally {
+                busy.current[key] = false;
+            }
+        },
+        [target],
+    );
+
+    const openArtist = useCallback(
+        (artist?: string) => {
+            const name = (artist || '').trim();
+            if (!name) {
+                return;
+            }
+            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
+        },
+        [navigate],
+    );
+
+    const chartItems: ChartItem[] = useMemo(
+        () => chartQuery.data?.items ?? [],
+        [chartQuery.data?.items],
+    );
+
+    // Who actually makes this genre: tallied from the chart rows (name -> track count + owned).
+    const genreArtists = useMemo<GenreArtist[]>(() => {
+        const tally = new Map<string, GenreArtist>();
+        for (const row of chartItems) {
+            const name = (row.artist || '').trim();
+            if (!name) {
+                continue;
+            }
+            const keyName = name.toLowerCase();
+            const hit = tally.get(keyName);
+            if (hit) {
+                hit.tracks += 1;
+                hit.owned = hit.owned || Boolean(row.owned);
+            } else {
+                tally.set(keyName, { name, owned: Boolean(row.owned), tracks: 1 });
+            }
+        }
+        return [...tally.values()]
+            .sort((a, b) => b.tracks - a.tracks || a.name.localeCompare(b.name))
+            .slice(0, 12);
+    }, [chartItems]);
 
     if (server?.type !== ServerType.NAVIDROME) {
         return (
@@ -119,7 +219,7 @@ const DiscoverTagPage = () => {
         );
     }
 
-    if (target === undefined || query.isLoading) {
+    if (target === undefined) {
         return (
             <div className={styles.page}>
                 <Spinner container size={26} />
@@ -135,25 +235,16 @@ const DiscoverTagPage = () => {
         );
     }
 
-    const data = query.data;
-    const artists = data?.artists ?? [];
-    const chartItems = chartQuery.data?.items ?? [];
     const hub = hubQuery.data;
     const hubNew = hub?.new ?? [];
     const hubGenres = hub?.similar_genres ?? [];
     const hubMovers = hub?.hot?.movers ?? [];
-
-    const openArtist = (mbid: string) => {
-        navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid }));
-    };
-
-    const openArtistByName = (artist?: string) => {
-        const name = (artist || '').trim();
-        if (!name) {
-            return;
-        }
-        navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
-    };
+    const hasAnything =
+        Boolean(mapped) ||
+        hubNew.length > 0 ||
+        hubGenres.length > 0 ||
+        hubMovers.length > 0 ||
+        (query.data?.count ?? 0) > 0;
 
     return (
         <div className={styles.page}>
@@ -161,233 +252,214 @@ const DiscoverTagPage = () => {
                 <div className={styles.heading}>
                     <div className={styles.title}>{tag}</div>
                     <div className={styles.source}>
-                        {data?.source ? 'via MusicBrainz tags' : 'genre dive'}
+                        {mapped
+                            ? `genre dive · Top tracks from the ${mapped.label} chart`
+                            : 'genre dive'}
                     </div>
                 </div>
             </div>
 
-            {query.error || data?.error ? (
-                <div className={styles.info}>
-                    Genre lookup failed:{' '}
-                    {query.error instanceof Error ? query.error.message : data?.error || 'unknown'}{' '}
+            {mapped ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Top tracks · {mapped.label}</span>
+                        <span className={styles.source}>
+                            {chartQuery.data?.source
+                                ? `via ${chartSourceLabel(chartQuery.data.source)}`
+                                : 'via the chart lane'}
+                        </span>
+                    </div>
+                    {chartQuery.isLoading ? (
+                        <Spinner container size={22} />
+                    ) : chartQuery.error || chartQuery.data?.error ? (
+                        <div className={styles.info}>
+                            Chart lookup failed:{' '}
+                            {chartQuery.error instanceof Error
+                                ? chartQuery.error.message
+                                : chartQuery.data?.error || 'unknown'}
+                        </div>
+                    ) : chartItems.length === 0 ? (
+                        <div className={styles.empty}>No tracks for this chart.</div>
+                    ) : (
+                        <div className={styles.songList}>
+                            {chartItems.map((row) => {
+                                const key = `${row.title}|${row.artist}`;
+
+                                return (
+                                    <TrackRow
+                                        key={key}
+                                        onFetch={() => fetchRow(key, row.artist || '', row.title)}
+                                        onOpenArtist={openArtist}
+                                        onRemix={(artist, title) =>
+                                            setRemixTarget({ artist, title })
+                                        }
+                                        row={row}
+                                        serverId={server?.id}
+                                        state={rowStates[key]}
+                                        target={target}
+                                    />
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+            ) : null}
+
+            {genreArtists.length > 0 ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Artists in {tag}</span>
+                        <span className={styles.source}>from the top tracks above</span>
+                    </div>
+                    <div className={styles.chipRow}>
+                        {genreArtists.map((a) => (
+                            <button
+                                className={styles.chip}
+                                key={a.name}
+                                onClick={() => openArtist(a.name)}
+                                title={`Open ${a.name}: albums, top songs, remixes and DJ sets`}
+                                type="button"
+                            >
+                                {a.name}
+                                {a.tracks > 1 ? ` · ${a.tracks}` : ''}
+                                {a.owned ? ' ★' : ''}
+                            </button>
+                        ))}
+                    </div>
+                </section>
+            ) : null}
+
+            {hubGenres.length > 0 ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Similar genres</span>
+                        <span className={styles.source}>tag co-occurrence</span>
+                    </div>
+                    <div className={styles.chipRow}>
+                        {hubGenres.map((g) => (
+                            <button
+                                className={styles.chip}
+                                key={g.tag}
+                                onClick={() =>
+                                    navigate(
+                                        `${AppRoute.DISCOVER_TAG}?tag=${encodeURIComponent(
+                                            g.tag || '',
+                                        )}`,
+                                    )
+                                }
+                                type="button"
+                            >
+                                {g.tag}
+                            </button>
+                        ))}
+                    </div>
+                </section>
+            ) : null}
+
+            {hubNew.length > 0 ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>New in {tag}</span>
+                        <span className={styles.source}>releases in the last 180 days</span>
+                    </div>
+                    <div className={styles.songList}>
+                        {hubNew.map((r) => (
+                            <div
+                                className={styles.trackRow}
+                                key={r.rgMbid || `${r.title}-${r.year}`}
+                            >
+                                <div className={styles.trackCoverEmpty} />
+                                <div className={styles.songCols}>
+                                    {r.rgMbid ? (
+                                        <button
+                                            className={`${styles.songName} ${styles.textLink}`}
+                                            onClick={() =>
+                                                navigate(
+                                                    generatePath(AppRoute.DISCOVER_ALBUM, {
+                                                        rgMbid: r.rgMbid as string,
+                                                    }),
+                                                )
+                                            }
+                                            title={`Open ${r.title}`}
+                                            type="button"
+                                        >
+                                            {r.title}
+                                        </button>
+                                    ) : (
+                                        <span className={styles.songName}>{r.title}</span>
+                                    )}
+                                    <span className={styles.songMeta}>
+                                        {r.artist ? (
+                                            <button
+                                                className={`${styles.textLink} ${styles.metaLink}`}
+                                                onClick={() => openArtist(r.artist)}
+                                                title={`Open ${r.artist}`}
+                                                type="button"
+                                            >
+                                                {r.artist}
+                                            </button>
+                                        ) : null}
+                                        {r.artist && r.year ? ' · ' : ''}
+                                        {r.year || ''}
+                                    </span>
+                                </div>
+                                {r.owned ? <Badge variant="default">In library</Badge> : null}
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            ) : null}
+
+            {hubMovers.length > 0 || hub?.hot?.note ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Hot</span>
+                        <span className={styles.source}>chart movers</span>
+                    </div>
+                    {hubMovers.length > 0 ? (
+                        <div className={styles.songList}>
+                            {hubMovers.map((m, i) => (
+                                <div
+                                    className={styles.trackRow}
+                                    key={`${m.title || m.artist}-${i}`}
+                                >
+                                    <div className={styles.trackCoverEmpty} />
+                                    <div className={styles.songCols}>
+                                        <span className={styles.songName}>
+                                            {m.title || m.artist}
+                                        </span>
+                                        <span className={styles.songMeta}>
+                                            {[m.artist, m.rank ? `#${m.rank}` : '']
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className={styles.info}>{hub?.hot?.note}</div>
+                    )}
+                </section>
+            ) : null}
+
+            {!hasAnything && !query.isLoading && !hubQuery.isLoading ? (
+                <div className={styles.empty}>
+                    No source knows the tag “{tag}”. Try a wider tag (hardstyle, trance, house,
+                    techno) or search the artist on the Discover tab.
                     <Button onClick={() => query.refetch()} size="xs" variant="subtle">
                         Retry
                     </Button>
                 </div>
-            ) : (
-                <>
-                    {mapped ? (
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>Top tracks · {mapped.label}</span>
-                                <span className={styles.source}>via the chart lane</span>
-                            </div>
-                            {chartQuery.isLoading ? (
-                                <Spinner container size={22} />
-                            ) : chartQuery.error ? (
-                                <div className={styles.info}>
-                                    Chart lookup failed:{' '}
-                                    {chartQuery.error instanceof Error
-                                        ? chartQuery.error.message
-                                        : 'unknown'}
-                                </div>
-                            ) : chartItems.length === 0 ? (
-                                <div className={styles.empty}>No tracks for this chart.</div>
-                            ) : (
-                                <div className={styles.songList}>
-                                    {chartItems.map((row, index) => (
-                                        <div
-                                            className={styles.songRowStatic}
-                                            key={`${row.title}-${row.artist}-${index}`}
-                                        >
-                                            <div className={styles.songCols}>
-                                                <span className={styles.songName} title={row.title}>
-                                                    {row.title}
-                                                </span>
-                                                <span className={styles.songMeta}>
-                                                    <button
-                                                        className={styles.textLink}
-                                                        onClick={() => openArtistByName(row.artist)}
-                                                        title={`Open ${row.artist}`}
-                                                        type="button"
-                                                    >
-                                                        {row.artist}
-                                                    </button>
-                                                    {row.album ? ` · ${row.album}` : ''}
-                                                </span>
-                                            </div>
-                                            <PreviewButton
-                                                lazy={
-                                                    row.owned && row.songId
-                                                        ? () =>
-                                                              fetchLibPreview(
-                                                                  target,
-                                                                  row.songId as string,
-                                                              )
-                                                        : row.deezerId
-                                                          ? () =>
-                                                                fetchFreshPreview(
-                                                                    target,
-                                                                    row.deezerId as string,
-                                                                )
-                                                          : undefined
-                                                }
-                                                maxSeconds={30}
-                                                title={row.title}
-                                                url={row.preview}
-                                            />
-                                            {row.owned ? (
-                                                <Badge variant="default">In library</Badge>
-                                            ) : null}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </section>
-                    ) : null}
+            ) : null}
 
-                    {hubNew.length > 0 ? (
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>New in {tag}</span>
-                                <span className={styles.source}>releases in the last 180 days</span>
-                            </div>
-                            <div className={styles.songList}>
-                                {hubNew.map((r) => (
-                                    <div
-                                        className={styles.songRowStatic}
-                                        key={r.rgMbid || `${r.title}-${r.year}`}
-                                    >
-                                        <div className={styles.songCols}>
-                                            <span className={styles.songName}>{r.title}</span>
-                                            <span className={styles.songMeta}>
-                                                {[r.artist, r.year].filter(Boolean).join(' · ')}
-                                            </span>
-                                        </div>
-                                        {r.owned ? (
-                                            <Badge variant="default">In library</Badge>
-                                        ) : null}
-                                        <Button
-                                            disabled={!r.rgMbid}
-                                            onClick={() =>
-                                                r.rgMbid &&
-                                                navigate(
-                                                    generatePath(AppRoute.DISCOVER_ALBUM, {
-                                                        rgMbid: r.rgMbid,
-                                                    }),
-                                                )
-                                            }
-                                            size="xs"
-                                            variant="subtle"
-                                        >
-                                            Open
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
-                    ) : null}
-
-                    {hubGenres.length > 0 ? (
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>Similar genres</span>
-                                <span className={styles.source}>tag co-occurrence</span>
-                            </div>
-                            <div className={styles.chipRow}>
-                                {hubGenres.map((g) => (
-                                    <button
-                                        className={styles.chip}
-                                        key={g.tag}
-                                        onClick={() =>
-                                            navigate(
-                                                `${AppRoute.DISCOVER_TAG}?tag=${encodeURIComponent(
-                                                    g.tag || '',
-                                                )}`,
-                                            )
-                                        }
-                                        type="button"
-                                    >
-                                        {g.tag}
-                                    </button>
-                                ))}
-                            </div>
-                        </section>
-                    ) : null}
-
-                    {hubMovers.length > 0 || hub?.hot?.note ? (
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>Hot</span>
-                                <span className={styles.source}>chart movers</span>
-                            </div>
-                            {hubMovers.length > 0 ? (
-                                <div className={styles.songList}>
-                                    {hubMovers.map((m, i) => (
-                                        <div
-                                            className={styles.songRowStatic}
-                                            key={`${m.title || m.artist}-${i}`}
-                                        >
-                                            <div className={styles.songCols}>
-                                                <span className={styles.songName}>
-                                                    {m.title || m.artist}
-                                                </span>
-                                                <span className={styles.songMeta}>
-                                                    {[m.artist, m.rank ? `#${m.rank}` : '']
-                                                        .filter(Boolean)
-                                                        .join(' · ')}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className={styles.info}>{hub?.hot?.note}</div>
-                            )}
-                        </section>
-                    ) : null}
-
-                    {artists.length > 0 ? (
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>Artists</span>
-                                <span className={styles.source}>{artists.length} artists</span>
-                            </div>
-                            <div className={styles.songList}>
-                                {artists.map((a) => (
-                                    <div className={styles.songRowStatic} key={a.mbid}>
-                                        <div className={styles.songCols}>
-                                            <span className={styles.songName}>{a.name}</span>
-                                            <span className={styles.songMeta}>
-                                                {[a.disambiguation, a.type, a.area || a.country]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </span>
-                                        </div>
-                                        {(a as { owned?: boolean }).owned ? (
-                                            <Badge variant="default">In library</Badge>
-                                        ) : null}
-                                        <Button
-                                            onClick={() => openArtist(a.mbid)}
-                                            size="xs"
-                                            variant="subtle"
-                                        >
-                                            Open
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
-                    ) : null}
-
-                    {artists.length === 0 && !mapped ? (
-                        <div className={styles.empty}>
-                            No source knows the tag “{tag}”. Try a wider tag (hardstyle, trance,
-                            house, techno) or search the artist on the Discover tab.
-                        </div>
-                    ) : null}
-                </>
-            )}
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
+            ) : null}
         </div>
     );
 };

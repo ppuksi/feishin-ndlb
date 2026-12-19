@@ -24,23 +24,15 @@ import {
     type DiscoverAlbum,
     fetchArtistById,
     fetchArtistDetail,
-    fetchFreshPreview,
-    fetchLibPreview,
     fetchTopSongs,
     loadBridgeTarget,
     requestArtist,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
-import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
-import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
-import {
-    remixEligible,
-    RemixRButton,
-    type RemixTarget,
-    RemixWindow,
-} from '/@/renderer/features/ndlb/remix-window';
+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -816,128 +808,38 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                         <div className={styles.songList}>
                             {topSongs.map((song, index) => {
                                 const songKey = `${index}-${song.title}`;
-                                const state = songs[songKey];
-                                const pending = state?.state === 'pending';
-                                const done = state?.state === 'success';
                                 const albumMbid = song.album
                                     ? albumMbidByTitle.get(normKey(song.album)) || ''
                                     : '';
 
                                 return (
-                                    <div className={styles.songRowStatic} key={songKey}>
-                                        <div className={styles.songCols}>
-                                            {albumMbid ? (
-                                                <button
-                                                    className={`${styles.songName} ${styles.textLink}`}
-                                                    onClick={() => openAlbumPage(albumMbid)}
-                                                    title={`Open ${song.album || song.title}`}
-                                                    type="button"
-                                                >
-                                                    {song.title}
-                                                </button>
-                                            ) : (
-                                                <span
-                                                    className={styles.songName}
-                                                    title={song.title}
-                                                >
-                                                    {song.title}
-                                                </span>
-                                            )}
-                                            <span className={styles.songMeta}>
-                                                {song.artist ? (
-                                                    <button
-                                                        className={`${styles.textLink} ${styles.metaLink}`}
-                                                        onClick={() =>
-                                                            openArtistByName(song.artist as string)
-                                                        }
-                                                        title={`Open ${song.artist}`}
-                                                        type="button"
-                                                    >
-                                                        {song.artist}
-                                                    </button>
-                                                ) : null}
-                                                {song.artist && song.album ? ' · ' : ''}
-                                                {song.album && albumMbid ? (
-                                                    <button
-                                                        className={`${styles.textLink} ${styles.metaLink}`}
-                                                        onClick={() => openAlbumPage(albumMbid)}
-                                                        title={`Open ${song.album}`}
-                                                        type="button"
-                                                    >
-                                                        {song.album}
-                                                    </button>
-                                                ) : (
-                                                    song.album || ''
-                                                )}
-                                            </span>
-                                        </div>
-                                        {remixEligible(song.durationMs) ? (
-                                            <RemixRButton
-                                                onOpen={() =>
-                                                    setRemixTarget({
-                                                        artist: song.artist || artistName,
-                                                        title: song.title,
-                                                    })
-                                                }
-                                                title={song.title}
-                                            />
-                                        ) : null}
-                                        <PreviewButton
-                                            lazy={
-                                                target
-                                                    ? song.owned && song.songId
-                                                        ? () =>
-                                                              fetchLibPreview(
-                                                                  target,
-                                                                  song.songId as string,
-                                                              )
-                                                        : song.deezerId
-                                                          ? () =>
-                                                                fetchFreshPreview(
-                                                                    target,
-                                                                    song.deezerId as string,
-                                                                )
-                                                          : song.songId
-                                                            ? () =>
-                                                                  fetchLibPreview(
-                                                                      target,
-                                                                      song.songId as string,
-                                                                  )
-                                                            : undefined
-                                                    : undefined
-                                            }
-                                            maxSeconds={song.owned && song.songId ? 30 : undefined}
-                                            title={song.title}
-                                            url={song.preview}
-                                        />
-                                        {song.owned ? (
-                                            <LibraryPlayButton
-                                                serverId={serverId}
-                                                songId={song.songId}
-                                                title={song.title}
-                                            />
-                                        ) : (
-                                            <>
-                                                <Button
-                                                    disabled={pending || done}
-                                                    onClick={() => fetchSong(songKey, song.title)}
-                                                    size="xs"
-                                                    variant="subtle"
-                                                >
-                                                    {pending
-                                                        ? state?.label || 'Working…'
-                                                        : done
-                                                          ? state?.label || 'Done'
-                                                          : 'Fetch'}
-                                                </Button>
-                                                {state?.state === 'error' ? (
-                                                    <span className={styles.requestError}>
-                                                        {state.label}
-                                                    </span>
-                                                ) : null}
-                                            </>
-                                        )}
-                                    </div>
+                                    <TrackRow
+                                        albumMbid={albumMbid || undefined}
+                                        key={songKey}
+                                        onFetch={() => fetchSong(songKey, song.title)}
+                                        onOpenAlbum={openAlbumPage}
+                                        onOpenArtist={openArtistByName}
+                                        onRemix={(artist, title) =>
+                                            setRemixTarget({
+                                                artist: artist || artistName,
+                                                title,
+                                            })
+                                        }
+                                        row={{
+                                            album: song.album,
+                                            artist: song.artist,
+                                            cover: song.cover,
+                                            deezerId: song.deezerId,
+                                            durationMs: song.durationMs,
+                                            owned: song.owned,
+                                            preview: song.preview,
+                                            songId: song.songId,
+                                            title: song.title,
+                                        }}
+                                        serverId={serverId}
+                                        state={songs[songKey]}
+                                        target={target}
+                                    />
                                 );
                             })}
                         </div>

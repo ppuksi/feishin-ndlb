@@ -100,7 +100,48 @@ const authHeaders = (target: BridgeTarget): Record<string, string> => {
 
 const MISSING_CACHE_TTL_MS = 300000; // 5 min: the bridge caches /missing for 10 min anyway
 
-const missingCache = new Map<string, { at: number; data: MissingResponse }>();
+const MISSING_LS_PREFIX = 'ndlb:missing:';
+
+interface MissingCacheEntry {
+    at: number;
+    data: MissingResponse;
+}
+
+const missingCache = new Map<string, MissingCacheEntry>();
+
+/** The last /missing answer for an artist survives a Feishin restart (localStorage), so a
+ * revisit paints instantly and revalidates in the background instead of "Checking ...". */
+const missingReadDisk = (key: string): MissingCacheEntry | null => {
+    try {
+        const raw = window.localStorage.getItem(MISSING_LS_PREFIX + key);
+
+        if (!raw) {
+            return null;
+        }
+
+        const parsed = JSON.parse(raw) as { at?: number; data?: MissingResponse };
+
+        return parsed?.data ? { at: Number(parsed.at || 0), data: parsed.data } : null;
+    } catch {
+        return null;
+    }
+};
+
+const missingWriteDisk = (key: string, entry: MissingCacheEntry): void => {
+    try {
+        window.localStorage.setItem(MISSING_LS_PREFIX + key, JSON.stringify(entry));
+    } catch {
+        // quota or a disabled storage: the in-memory cache still works for this session
+    }
+};
+
+const missingDeleteDisk = (key: string): void => {
+    try {
+        window.localStorage.removeItem(MISSING_LS_PREFIX + key);
+    } catch {
+        // ignore
+    }
+};
 
 export const fetchMissing = async (
     target: BridgeTarget,
@@ -133,24 +174,41 @@ export const fetchMissing = async (
     const data = (await res.json()) as MissingResponse;
 
     missingCache.set(key, { at: Date.now(), data });
+    missingWriteDisk(key, { at: Date.now(), data });
 
     return data;
 };
 
 export const invalidateMissingCache = (target: BridgeTarget, artistId: string): void => {
     // Called after a single-album request: the cached list for this artist is stale now.
-    missingCache.delete(`${target.baseUrl}|${artistId}`);
+    const key = `${target.baseUrl}|${artistId}`;
+    missingCache.delete(key);
+    missingDeleteDisk(key);
 };
 
 /**
  * Synchronous cache read (no fetch): the Missing albums block calls this on mount so
  * revisiting an artist paints the list straight away instead of flashing "Checking the
- * library..." and refetching what the bridge has already answered.
+ * library..." and refetching what the bridge has already answered. Any age: the component
+ * always revalidates right after (the bridge answers from its own DB in milliseconds).
  */
 export const peekMissing = (target: BridgeTarget, artistId: string): MissingResponse | null => {
-    const hit = missingCache.get(`${target.baseUrl}|${artistId}`);
+    const key = `${target.baseUrl}|${artistId}`;
+    const mem = missingCache.get(key);
 
-    return hit && Date.now() - hit.at < MISSING_CACHE_TTL_MS ? hit.data : null;
+    if (mem) {
+        return mem.data;
+    }
+
+    const disk = missingReadDisk(key);
+
+    if (disk) {
+        missingCache.set(key, disk);
+
+        return disk.data;
+    }
+
+    return null;
 };
 
 export const requestMissingAlbum = async (

@@ -617,6 +617,44 @@ button.albumCoverBox:not(:disabled) {
     border-bottom: 1px solid var(--theme-colors-border);
 }
 
+/* Shared TrackRow (Discover top songs, Charts, genre dive): cover + title/meta + actions. */
+.track-row,
+.trackRow {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.track-cover,
+.trackCover {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 4px;
+    object-fit: cover;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.track-cover-empty,
+.trackCoverEmpty {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.track-rank,
+.trackRank {
+    flex: none;
+    width: 30px;
+    text-align: right;
+    font-size: 0.8rem;
+    opacity: 0.65;
+}
+
 /* A row rendered as a button (unresolved-credit library albums): no default button chrome. */
 .plain-row,
 .plainRow {
@@ -685,6 +723,13 @@ button.albumCoverBox:not(:disabled) {
 
 .chart-row-wrap > .chart-row,
 .chartRowWrap > .chartRow {
+    flex: 1;
+    border-bottom: none;
+    min-width: 0;
+}
+
+.chart-row-wrap > .track-row,
+.chartRowWrap > .trackRow {
     flex: 1;
     border-bottom: none;
     min-width: 0;

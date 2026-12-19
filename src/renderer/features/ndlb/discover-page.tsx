@@ -19,6 +19,7 @@ import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
+import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import {
     artistImageUrl,
@@ -37,7 +38,7 @@ import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
-import { ServerType, type Song } from '/@/shared/types/domain-types';
+import { LibraryItem, ServerType, type Song } from '/@/shared/types/domain-types';
 
 type RequestState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
 
@@ -578,13 +579,26 @@ const DiscoverPage = () => {
 };
 
 const SongRow = ({ index, onPlay, song }: { index: number; onPlay: () => void; song: Song }) => {
+    const cover = getItemImageUrl({
+        id: song.imageId ?? undefined,
+        itemType: LibraryItem.SONG,
+        size: 80,
+    });
+
     return (
-        <button className={styles.songRow} onClick={onPlay} type="button">
-            <span className={styles.songIndex}>{index + 1}</span>
-            <span className={styles.songName}>{song.name}</span>
-            <span className={styles.songMeta}>
-                {song.albumArtistName || song.artistName}
-                {song.album ? ` — ${song.album}` : ''}
+        <button className={`${styles.trackRow} ${styles.plainRow}`} onClick={onPlay} type="button">
+            <span className={styles.trackRank}>{index + 1}</span>
+            {cover ? (
+                <img alt="" className={styles.trackCover} loading="lazy" src={cover} />
+            ) : (
+                <span className={styles.trackCoverEmpty} />
+            )}
+            <span className={styles.songCols}>
+                <span className={styles.songName}>{song.name}</span>
+                <span className={styles.songMeta}>
+                    {song.albumArtistName || song.artistName}
+                    {song.album ? ` · ${song.album}` : ''}
+                </span>
             </span>
         </button>
     );

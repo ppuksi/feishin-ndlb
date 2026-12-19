@@ -1,0 +1,175 @@
+import type { FetchProgress } from '/@/renderer/features/ndlb/song-fetch';
+
+/**
+ * One track row, the same everywhere (Discover artist top songs, Charts, the genre dive).
+ *
+ * The owner's rule: Discover is the reference layout — cover, clickable title and artist,
+ * golden R (remixes, hidden on long DJ sets), 30 s preview, and the action on the right is a
+ * golden play button when the track is owned, Fetch when it is not. Charts and the genre page
+ * used to invent their own row (no cover, "In library" badge instead of a play button, title
+ * jumping to the artist); both now render this component.
+ */
+import {
+    type BridgeTarget,
+    fetchFreshPreview,
+    fetchLibPreview,
+} from '/@/renderer/features/ndlb/bridge';
+import styles from '/@/renderer/features/ndlb/discover.module.css';
+import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
+import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
+import { remixEligible, RemixRButton } from '/@/renderer/features/ndlb/remix-window';
+import { Button } from '/@/shared/components/button/button';
+
+export interface TrackRowData {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    deezerId?: string;
+    durationMs?: number;
+    owned?: boolean;
+    preview?: string;
+    rank?: number;
+    songId?: string;
+    title: string;
+}
+
+interface TrackRowProps {
+    /** Discover album page for the title/album click (discography title match), when known */
+    albumMbid?: string;
+    /** hide the Fetch button (a chart that cannot be fetched from this lane) */
+    hideFetch?: boolean;
+    onFetch?: () => void;
+    onOpenAlbum?: (mbid: string) => void;
+    onOpenArtist?: (name: string) => void;
+    onRemix?: (artist: string, title: string) => void;
+    row: TrackRowData;
+    serverId?: string;
+    /** Fetch state for this row (pending / success / error + label) */
+    state?: FetchProgress;
+    target?: BridgeTarget | null;
+}
+
+export const TrackRow = ({
+    albumMbid,
+    hideFetch,
+    onFetch,
+    onOpenAlbum,
+    onOpenArtist,
+    onRemix,
+    row,
+    serverId,
+    state,
+    target,
+}: TrackRowProps) => {
+    const owned = Boolean(row.owned && row.songId);
+    const pending = state?.state === 'pending';
+    const done = state?.state === 'success';
+    const canRemix = Boolean(onRemix) && remixEligible(row.durationMs);
+
+    return (
+        <div className={styles.trackRow}>
+            {row.rank ? <span className={styles.trackRank}>{row.rank}</span> : null}
+            {row.cover ? (
+                <img
+                    alt=""
+                    className={styles.trackCover}
+                    loading="lazy"
+                    onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
+                    }}
+                    src={row.cover}
+                />
+            ) : (
+                <div className={styles.trackCoverEmpty} />
+            )}
+            <div className={styles.songCols}>
+                {albumMbid && onOpenAlbum ? (
+                    <button
+                        className={`${styles.songName} ${styles.textLink}`}
+                        onClick={() => onOpenAlbum(albumMbid)}
+                        title={`Open ${row.album || row.title}`}
+                        type="button"
+                    >
+                        {row.title}
+                    </button>
+                ) : onOpenArtist && row.artist ? (
+                    <button
+                        className={`${styles.songName} ${styles.textLink}`}
+                        onClick={() => onOpenArtist(row.artist as string)}
+                        title={`Open ${row.artist}: albums, top songs, remixes and DJ sets`}
+                        type="button"
+                    >
+                        {row.title}
+                    </button>
+                ) : (
+                    <span className={styles.songName} title={row.title}>
+                        {row.title}
+                    </span>
+                )}
+                <span className={styles.songMeta}>
+                    {row.artist ? (
+                        onOpenArtist ? (
+                            <button
+                                className={`${styles.textLink} ${styles.metaLink}`}
+                                onClick={() => onOpenArtist(row.artist as string)}
+                                title={`Open ${row.artist}: albums, top songs, remixes and DJ sets`}
+                                type="button"
+                            >
+                                {row.artist}
+                            </button>
+                        ) : (
+                            row.artist
+                        )
+                    ) : null}
+                    {row.artist && row.album ? ' · ' : ''}
+                    {row.album && albumMbid && onOpenAlbum ? (
+                        <button
+                            className={`${styles.textLink} ${styles.metaLink}`}
+                            onClick={() => onOpenAlbum(albumMbid)}
+                            title={`Open ${row.album}`}
+                            type="button"
+                        >
+                            {row.album}
+                        </button>
+                    ) : (
+                        row.album || ''
+                    )}
+                </span>
+            </div>
+            {canRemix && onRemix ? (
+                <RemixRButton
+                    onOpen={() => onRemix(row.artist || '', row.title)}
+                    title={row.title}
+                />
+            ) : null}
+            <PreviewButton
+                lazy={
+                    target
+                        ? row.owned && row.songId
+                            ? () => fetchLibPreview(target, row.songId as string)
+                            : row.deezerId
+                              ? () => fetchFreshPreview(target, row.deezerId as string)
+                              : row.songId
+                                ? () => fetchLibPreview(target, row.songId as string)
+                                : undefined
+                        : undefined
+                }
+                maxSeconds={row.owned && row.songId ? 30 : row.deezerId ? undefined : 30}
+                title={row.title}
+                url={row.preview}
+            />
+            {owned ? (
+                <LibraryPlayButton serverId={serverId} songId={row.songId} title={row.title} />
+            ) : !hideFetch && onFetch ? (
+                <Button disabled={pending || done} onClick={onFetch} size="xs" variant="subtle">
+                    {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}
+                </Button>
+            ) : null}
+            {state?.state === 'error' ? (
+                <span className={styles.requestError}>{state.label}</span>
+            ) : null}
+        </div>
+    );
+};
+
+export default TrackRow;
