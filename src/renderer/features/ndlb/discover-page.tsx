@@ -27,11 +27,13 @@ import {
     type DiscoverArtistRow,
     type DiscoverMode,
     fetchDiscover,
+    fetchSimilarSongs,
     loadBridgeTarget,
     requestArtist,
     searchArtists,
 } from '/@/renderer/features/ndlb/bridge';
-import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer, usePlayerSong, usePlayerStore } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -154,18 +156,53 @@ const DiscoverPage = () => {
         enabled: !!seedId && !!serverId && !!seedName,
     });
 
-    const seedSongId = currentSong?.id ?? topSongsQuery.data?.items?.[0]?.id;
-
+    // Fresh suggestions, not the library's own shelves: the bridge walks the explore engine's
+    // similar artists and returns their Deezer top tracks with the owned ones filtered out.
     const similarSongsQuery = useQuery({
-        ...songsQueries.similar({
-            options: { gcTime: 1000 * 60 * 5 },
-            query: { count: 10, songId: seedSongId as string },
-            serverId: serverId as string,
-        }),
-        enabled: !!seedSongId && !!serverId,
+        enabled: !!seedId && !!target && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) =>
+            fetchSimilarSongs(target as BridgeTarget, seedId as string, 20, { signal }),
+        queryKey: ['ndlb', 'similar-songs', target?.baseUrl, seedId],
+        retry: 0,
+        staleTime: 10 * 60 * 1000,
     });
 
-    const similarSongs = similarSongsQuery.data ?? [];
+    const similarSongs = similarSongsQuery.data?.items ?? [];
+
+    const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
+    const songBusy = useRef<Record<string, boolean>>({});
+
+    const fetchSimilarSong = useCallback(
+        async (key: string, artist: string, title: string) => {
+            if (!target || songBusy.current[key]) {
+                return;
+            }
+            songBusy.current[key] = true;
+            try {
+                await fetchSingleTrack(
+                    target as BridgeTarget,
+                    artist,
+                    title,
+                    (next) => setSongStates((prev) => ({ ...prev, [key]: next })),
+                    () => true,
+                );
+            } finally {
+                songBusy.current[key] = false;
+            }
+        },
+        [target],
+    );
+
+    const openArtistName = useCallback(
+        (artist?: string) => {
+            const artistName = (artist || '').trim();
+            if (!artistName) {
+                return;
+            }
+            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(artistName)}`);
+        },
+        [navigate],
+    );
     const topSongs = topSongsQuery.data?.items ?? [];
 
     const shuffle = useCallback(() => {
@@ -568,26 +605,37 @@ const DiscoverPage = () => {
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>Similar songs</span>
-                    <span className={styles.source}>via Navidrome</span>
+                    <span className={styles.source}>
+                        fresh from neighbouring artists
+                        {similarSongsQuery.data?.via ? ` · ${similarSongsQuery.data.via}` : ''}
+                    </span>
                 </div>
                 {similarSongsQuery.isLoading ? (
                     <Spinner container size={22} />
                 ) : similarSongs.length > 0 ? (
-                    <div className={styles.songList}>
-                        {similarSongs.map((song, index) => (
-                            <SongRow
-                                index={index}
-                                key={song.id}
-                                onPlay={() => playSongs(similarSongs, index)}
-                                song={song}
-                            />
-                        ))}
+                    <div>
+                        {similarSongs.map((row) => {
+                            const key = `${row.artist || ''}|${row.title}`;
+                            return (
+                                <TrackRow
+                                    key={key}
+                                    onFetch={() =>
+                                        fetchSimilarSong(key, row.artist || '', row.title)
+                                    }
+                                    onOpenArtist={openArtistName}
+                                    row={row}
+                                    serverId={serverId}
+                                    state={songStates[key]}
+                                    target={target}
+                                />
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className={styles.empty}>
-                        {seedSongId
-                            ? 'Navidrome has no similar songs for this seed.'
-                            : 'Play a song (or pick a seed with top songs) to get similar songs.'}
+                        {similarSongsQuery.data?.error
+                            ? `Similar songs failed: ${similarSongsQuery.data.error}`
+                            : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
                     </div>
                 )}
             </section>

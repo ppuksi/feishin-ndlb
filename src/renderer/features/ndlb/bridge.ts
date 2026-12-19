@@ -1383,3 +1383,61 @@ export const fetchGenreHub = async (
 
     return ((await res.json()) ?? {}) as GenreHubResponse;
 };
+
+/** One row of GET /similar-songs — a fresh (not owned) track from a neighbouring artist. */
+export interface SimilarSongRow {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    deezerId?: string;
+    durationMs?: number;
+    owned?: boolean;
+    preview?: string;
+    similarMbid?: string;
+    similarTo?: string;
+    songId?: string;
+    source?: string;
+    title: string;
+}
+
+export interface SimilarSongsResponse {
+    artist?: { id?: string; mbid?: string; name?: string };
+    cached?: boolean;
+    count?: number;
+    error?: string;
+    generatedAt?: number;
+    items?: SimilarSongRow[];
+    neighbours?: string[];
+    source?: string;
+    via?: string;
+}
+
+/**
+ * GET /similar-songs?artist=<nd id> — fresh songs from the seed's neighbours (explore engine's
+ * similar artists, their Deezer top tracks, library-owned tracks filtered out). This replaced
+ * Navidrome's getSimilarSongs2, which could only return songs already in the library.
+ */
+export const fetchSimilarSongs = async (
+    target: BridgeTarget,
+    artistId: string,
+    limit = 20,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<SimilarSongsResponse> => {
+    const params = new URLSearchParams({ artist: artistId, limit: String(limit) });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/similar-songs?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as null | SimilarSongsResponse;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? { items: [] };
+};
