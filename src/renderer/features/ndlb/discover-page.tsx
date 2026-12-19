@@ -14,7 +14,7 @@
  * picks a random owned artist. "Shuffle" asks for a new random seed.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -81,6 +81,8 @@ const DiscoverPage = () => {
         ? explicit.id
         : currentSong?.albumArtists?.[0]?.id || currentSong?.artists?.[0]?.id;
 
+    const pendingSince = useRef<null | number>(null);
+
     const discoverQuery = useQuery({
         enabled: target !== null && target !== undefined && server?.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) =>
@@ -98,6 +100,21 @@ const DiscoverPage = () => {
             mode,
             roll,
         ],
+        // "The explore engine is warming up": musicdb fetches the whole graph on first sight.
+        // Poll a few times instead of leaving the page dead until the user hits Reshuffle.
+        refetchInterval: (query) => {
+            const pending = Boolean(query.state.data?.pending);
+            if (!pending) {
+                pendingSince.current = null;
+
+                return false;
+            }
+            if (pendingSince.current === null) {
+                pendingSince.current = Date.now();
+            }
+
+            return Date.now() - pendingSince.current < 75000 ? 4000 : false;
+        },
         retry: 1,
         staleTime: 60000,
     });
@@ -261,7 +278,7 @@ const DiscoverPage = () => {
         }
 
         if (discoverQuery.data?.pending) {
-            return 'The explore engine is warming up, check back in a moment.';
+            return 'The explore engine is fetching this artist’s graph — retrying automatically…';
         }
 
         return null;

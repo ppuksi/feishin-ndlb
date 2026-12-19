@@ -22,6 +22,7 @@ import {
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import {
     remixEligible,
     RemixRButton,
@@ -64,6 +65,7 @@ const DiscoverAlbumPage = () => {
     const navigate = useNavigate();
     const server = useCurrentServer();
     const serverUrl = server?.url;
+    const serverId = server?.id;
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [request, setRequest] = useState<RowState>({ state: 'idle' });
@@ -407,7 +409,13 @@ const DiscoverAlbumPage = () => {
                                             title={track.title}
                                         />
                                     ) : null}
-                                    {track.owned ? (
+                                    {track.owned && track.songId ? (
+                                        <LibraryPlayButton
+                                            serverId={serverId}
+                                            songId={track.songId}
+                                            title={track.title}
+                                        />
+                                    ) : track.owned ? (
                                         <Badge variant="default">In library</Badge>
                                     ) : (
                                         <>

@@ -73,6 +73,13 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
         ],
     },
     {
+        group: 'Hardstyle.com',
+        items: [
+            { key: 'hardstyle-com', label: 'Hardstyle Top 100' },
+            { key: 'hardcore-com', label: 'Hardcore Top 100' },
+        ],
+    },
+    {
         group: 'Beatport',
         items: [
             { key: 'beatport-top', label: 'Beatport Top 100' },
@@ -133,7 +140,10 @@ const REMIX_GENRES = new Set<string>([
 ]);
 
 const showsRemixes = (genre: string): boolean =>
-    REMIX_GENRES.has(genre) || genre.startsWith('beatport-');
+    REMIX_GENRES.has(genre) ||
+    genre.startsWith('beatport-') ||
+    genre.startsWith('hardstyle-com') ||
+    genre === 'hardcore-com';
 
 const formatDur = (sec?: number): string => {
     if (!sec || sec <= 0) {
@@ -193,7 +203,12 @@ const DiscoverChartsPage = () => {
             fetchCharts(
                 target as BridgeTarget,
                 genre,
-                genre.startsWith('beatport') || genre.startsWith('traxsource') ? 100 : 50,
+                genre.startsWith('beatport') ||
+                    genre.startsWith('traxsource') ||
+                    genre.startsWith('hardstyle-') ||
+                    genre === 'hardcore-com'
+                    ? 100
+                    : 50,
                 { signal },
             ),
         queryKey: ['ndlb', 'charts', target?.baseUrl, genre],
@@ -432,7 +447,9 @@ const DiscoverChartsPage = () => {
                                       ? 'beatport.com chart'
                                       : charts?.source === 'beatport-releases'
                                         ? 'beatport.com releases chart'
-                                        : 'Deezer chart'}
+                                        : charts?.source === 'hardstyle-com'
+                                          ? 'hardstyle.com chart'
+                                          : 'Deezer chart'}
                             {charts?.count
                                 ? ` · ${charts.count} ${charts?.source === 'beatport-releases' ? 'releases' : 'tracks'}`
                                 : ''}

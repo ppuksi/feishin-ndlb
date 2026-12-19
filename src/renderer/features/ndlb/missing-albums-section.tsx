@@ -289,7 +289,7 @@ export const MissingAlbumsSection = ({
             </div>
             {loading ? (
                 <Text isMuted size="sm">
-                    Checking the library for albums that are not in it...
+                    Checking the library…
                 </Text>
             ) : (
                 <Stack gap="xs">

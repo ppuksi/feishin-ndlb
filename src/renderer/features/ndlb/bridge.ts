@@ -737,6 +737,8 @@ export interface DiscoverTrack {
     lengthMs?: number;
     owned?: boolean;
     position?: string;
+    /** Navidrome songId when the library holds this track (golden play on the album page) */
+    songId?: string;
     title: string;
 }
 

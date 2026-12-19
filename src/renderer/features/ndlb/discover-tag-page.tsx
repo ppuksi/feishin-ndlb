@@ -46,10 +46,10 @@ const TAG_CHART_ALIASES: Record<string, { genre: string; label: string }> = {
     edm: { genre: 'dance', label: 'Dance' },
     'electro house': { genre: 'electro', label: 'Electro' },
     electronic: { genre: 'electro', label: 'Electro' },
-    'happy hardcore': { genre: 'beatport-hard-dance', label: 'Beatport Hard Dance / Hardcore' },
-    hardcore: { genre: 'hardcore', label: 'Hardcore' },
+    'happy hardcore': { genre: 'hardcore-com', label: 'Hardstyle.com Hardcore Top 100' },
+    hardcore: { genre: 'hardcore-com', label: 'Hardstyle.com Hardcore Top 100' },
     'hard dance': { genre: 'beatport-hard-dance', label: 'Beatport Hard Dance / Hardcore' },
-    hardstyle: { genre: 'beatport-hard-dance', label: 'Beatport Hard Dance / Hardcore' },
+    hardstyle: { genre: 'hardstyle-com', label: 'Hardstyle.com Top 100' },
     'hard techno': { genre: 'beatport-hard-techno', label: 'Beatport Hard Techno' },
     'hard trance': { genre: 'beatport-trance', label: 'Beatport Trance' },
     house: { genre: 'house', label: 'House' },
@@ -57,10 +57,12 @@ const TAG_CHART_ALIASES: Record<string, { genre: string; label: string }> = {
     'progressive trance': { genre: 'trance', label: 'Trance' },
     'psy trance': { genre: 'beatport-psy-trance', label: 'Beatport Psy-Trance' },
     psytrance: { genre: 'beatport-psy-trance', label: 'Beatport Psy-Trance' },
+    rawstyle: { genre: 'hardstyle-com', label: 'Hardstyle.com Top 100' },
     'tech house': { genre: 'beatport-tech-house', label: 'Beatport Tech House' },
     techno: { genre: 'beatport-techno', label: 'Beatport Techno' },
     trance: { genre: 'trance', label: 'Trance' },
     'uplifting trance': { genre: 'trance', label: 'Trance' },
+    'uptempo hardcore': { genre: 'hardcore-com', label: 'Hardstyle.com Hardcore Top 100' },
     'vocal trance': { genre: 'trance', label: 'Trance' },
 };
 
@@ -79,6 +81,8 @@ const chartSourceLabel = (source?: string): string => {
             return 'Beatport releases';
         case 'deezer-playlist':
             return 'Deezer chart';
+        case 'hardstyle-com':
+            return 'hardstyle.com chart';
         case 'kworb-spotify':
             return 'Spotify chart (kworb.net)';
         case 'traxsource':
