@@ -35,6 +35,8 @@ import {
     requestMissingAlbum,
     requestMixDownload,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
+import { mixDateLabel, type MixSort, sortMixes } from '/@/renderer/features/ndlb/mix-utils';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -48,6 +50,9 @@ type MixDownloadState = { message?: string; state: 'done' | 'error' | 'idle' | '
 type RowState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
 
 const TOP_SONGS_LIMIT = 20;
+/** DJ sets: first page size, and the most the bridge/mixlane will return in one search. */
+const MIX_PAGE = 8;
+const MIX_MAX = 25;
 /** A mix download that has not settled after 20 min stops being polled (yt-dlp may still finish). */
 const MIX_JOB_MAX_MS = 20 * 60 * 1000;
 
@@ -108,6 +113,13 @@ const linkRank = (type: string): number => {
 const linkLabel = (type: string): string =>
     LINK_LABELS[type.toLowerCase()] || type.replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** Lowercase, punctuation-free key for matching album titles across sources. */
+const normKey = (value: string): string =>
+    value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+
 export interface ArtistCatalogueViewProps {
     /** Navidrome artist id: the library artist page path (bridge /artist?id=). */
     artistId?: string;
@@ -119,13 +131,16 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const navigate = useNavigate();
     const server = useCurrentServer();
     const serverUrl = server?.url;
+    const serverId = server?.id;
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [bulk, setBulk] = useState<RowState>({ state: 'idle' });
     const [albums, setAlbums] = useState<Record<string, RowState>>({});
     const [songs, setSongs] = useState<Record<string, FetchProgress>>({});
     const [refreshTick, setRefreshTick] = useState(0);
-    const [mixSource, setMixSource] = useState<'mixcloud' | 'youtube'>('youtube');
+    const [mixSource, setMixSource] = useState<'mixcloud' | 'soundcloud' | 'youtube'>('youtube');
+    const [mixSort, setMixSort] = useState<MixSort>('top');
+    const [mixLimit, setMixLimit] = useState(MIX_PAGE);
     const [showAllSingles, setShowAllSingles] = useState(false);
     const [mixJobs, setMixJobs] = useState<Record<string, MixDownloadState>>({});
     const refreshOnce = useRef(false);
@@ -164,6 +179,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
         setSongs({});
         setMixJobs({});
         setShowAllSingles(false);
+        setMixLimit(MIX_PAGE);
         songJobs.current = {};
         songBusy.current = {};
         mixBusy.current = {};
@@ -228,11 +244,11 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const mixesQuery = useQuery({
         enabled: !!target && !!mixQuery,
         queryFn: ({ signal }) =>
-            fetchMixes(target as BridgeTarget, `${mixQuery} dj set`, 8, {
+            fetchMixes(target as BridgeTarget, `${mixQuery} dj set`, mixLimit, {
                 signal,
                 source: mixSource,
             }),
-        queryKey: ['ndlb', 'artist-mixes', target?.baseUrl, mixQuery, mixSource],
+        queryKey: ['ndlb', 'artist-mixes', target?.baseUrl, mixQuery, mixSource, mixLimit],
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
@@ -322,6 +338,18 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const openTag = useCallback(
         (tag: string) => {
             navigate(`${AppRoute.DISCOVER_TAG}?tag=${encodeURIComponent(tag)}`);
+        },
+        [navigate],
+    );
+
+    const openArtistByName = useCallback(
+        (name: string) => {
+            const trimmed = (name || '').trim();
+
+            if (!trimmed) {
+                return;
+            }
+            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(trimmed)}`);
         },
         [navigate],
     );
@@ -579,6 +607,14 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const ownedAlbums = discography.filter((a) => a.owned);
     const missingAlbums = discography.filter((a) => !a.owned);
     const singles = data?.singles ?? [];
+    // Top-songs rows name their album (Deezer), not its MusicBrainz id: match that title against
+    // the loaded discography so a row can open its Discover album page.
+    const albumMbidByTitle = new Map<string, string>();
+    for (const album of [...discography, ...singles]) {
+        if (album.mbid && album.title) {
+            albumMbidByTitle.set(normKey(album.title), album.mbid);
+        }
+    }
     const singlesShown = showAllSingles ? singles : singles.slice(0, 12);
     const sidEps = singles.filter((x) => (x.type || '').toLowerCase() === 'ep').length;
     const sidSingles = singles.length - sidEps;
@@ -596,7 +632,9 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
         .sort((a, b) => linkRank(a.type) - linkRank(b.type));
 
     const libraryMixes = libraryMixesQuery.data?.items ?? [];
-    const liveMixes = mixesQuery.data?.items ?? [];
+    const liveMixesRaw = mixesQuery.data?.items ?? [];
+    const liveMixes = sortMixes(liveMixesRaw, mixSort);
+    const canShowMore = liveMixesRaw.length >= mixLimit && mixLimit < MIX_MAX;
 
     const renderAlbumCard = (album: DiscoverAlbum, isOwned: boolean) => {
         const state = albums[album.mbid];
@@ -673,6 +711,8 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const renderMixRow = (mix: MixItem) => {
         const job = mix.id ? mixJobs[mix.id] : undefined;
         const state = job?.state ?? 'idle';
+        const dateLabel = mixDateLabel(mix);
+        const inLibrary = !!mix.inLibrary || state === 'done';
 
         return (
             <div className={styles.mixRow} key={mix.id || mix.title}>
@@ -690,20 +730,20 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     <span className={styles.mixRowTitle} title={mix.title}>
                         {mix.title}
                     </span>
-                    <span className={styles.mixRowMeta}>
+                    <span className={styles.mixRowMeta} title={mix.title}>
                         {[
+                            dateLabel,
                             mix.channel,
                             formatDur(mix.durationSec),
                             mix.views ? `${mix.views} plays` : '',
-                            mix.created || '',
                         ]
                             .filter(Boolean)
                             .join(' · ')}
                     </span>
                 </div>
                 <span className={styles.mixRowSlot}>
-                    {state === 'done' ? (
-                        <Badge variant="default">Saved to library</Badge>
+                    {inLibrary ? (
+                        <Badge variant="default">In library</Badge>
                     ) : state === 'running' ? (
                         <span className={styles.requestNote}>Downloading…</span>
                     ) : (
@@ -907,17 +947,56 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                 const state = songs[songKey];
                                 const pending = state?.state === 'pending';
                                 const done = state?.state === 'success';
+                                const albumMbid = song.album
+                                    ? albumMbidByTitle.get(normKey(song.album)) || ''
+                                    : '';
 
                                 return (
                                     <div className={styles.songRowStatic} key={songKey}>
                                         <div className={styles.songCols}>
-                                            <span className={styles.songName} title={song.title}>
-                                                {song.title}
-                                            </span>
+                                            {albumMbid ? (
+                                                <button
+                                                    className={`${styles.songName} ${styles.textLink}`}
+                                                    onClick={() => openAlbumPage(albumMbid)}
+                                                    title={`Open ${song.album || song.title}`}
+                                                    type="button"
+                                                >
+                                                    {song.title}
+                                                </button>
+                                            ) : (
+                                                <span
+                                                    className={styles.songName}
+                                                    title={song.title}
+                                                >
+                                                    {song.title}
+                                                </span>
+                                            )}
                                             <span className={styles.songMeta}>
-                                                {[song.artist, song.album]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
+                                                {song.artist ? (
+                                                    <button
+                                                        className={`${styles.textLink} ${styles.metaLink}`}
+                                                        onClick={() =>
+                                                            openArtistByName(song.artist as string)
+                                                        }
+                                                        title={`Open ${song.artist}`}
+                                                        type="button"
+                                                    >
+                                                        {song.artist}
+                                                    </button>
+                                                ) : null}
+                                                {song.artist && song.album ? ' · ' : ''}
+                                                {song.album && albumMbid ? (
+                                                    <button
+                                                        className={`${styles.textLink} ${styles.metaLink}`}
+                                                        onClick={() => openAlbumPage(albumMbid)}
+                                                        title={`Open ${song.album}`}
+                                                        type="button"
+                                                    >
+                                                        {song.album}
+                                                    </button>
+                                                ) : (
+                                                    song.album || ''
+                                                )}
                                             </span>
                                         </div>
                                         <PreviewButton
@@ -949,7 +1028,11 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                             url={song.preview}
                                         />
                                         {song.owned ? (
-                                            <Badge variant="default">In library</Badge>
+                                            <LibraryPlayButton
+                                                serverId={serverId}
+                                                songId={song.songId}
+                                                title={song.title}
+                                            />
                                         ) : (
                                             <>
                                                 <Button
@@ -1075,24 +1158,50 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                             ? `${libraryMixes.length} in your library`
                             : 'nothing in the library yet'}
                         {' · '}
-                        {mixSource === 'youtube' ? 'YouTube search via mixlane' : 'Mixcloud search'}
+                        {mixSource === 'youtube'
+                            ? 'YouTube search via mixlane'
+                            : mixSource === 'mixcloud'
+                              ? 'Mixcloud search'
+                              : 'SoundCloud search via yt-dlp'}
                     </span>
                     <div className={styles.mixActions}>
-                        <button
-                            className={mixSource === 'youtube' ? styles.chipActive : styles.chip}
-                            onClick={() => setMixSource('youtube')}
-                            type="button"
-                        >
-                            YouTube
-                        </button>
-                        <button
-                            className={mixSource === 'mixcloud' ? styles.chipActive : styles.chip}
-                            onClick={() => setMixSource('mixcloud')}
-                            type="button"
-                        >
-                            Mixcloud
-                        </button>
+                        {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
+                            <button
+                                className={mixSource === src ? styles.chipActive : styles.chip}
+                                key={src}
+                                onClick={() => {
+                                    setMixSource(src);
+                                    setMixLimit(MIX_PAGE);
+                                }}
+                                type="button"
+                            >
+                                {src === 'youtube'
+                                    ? 'YouTube'
+                                    : src === 'mixcloud'
+                                      ? 'Mixcloud'
+                                      : 'SoundCloud'}
+                            </button>
+                        ))}
                     </div>
+                </div>
+
+                <div className={styles.chipRow}>
+                    {(
+                        [
+                            ['top', 'Top (popular + fresh)'],
+                            ['newest', 'Newest'],
+                            ['plays', 'Most played'],
+                        ] as [MixSort, string][]
+                    ).map(([key, label]) => (
+                        <button
+                            className={`${styles.chip} ${mixSort === key ? styles.chipActive : ''}`}
+                            key={key}
+                            onClick={() => setMixSort(key)}
+                            type="button"
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
 
                 {libraryMixes.length > 0 ? (
@@ -1148,6 +1257,21 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 ) : (
                     <div className={styles.mixList}>{liveMixes.map(renderMixRow)}</div>
                 )}
+
+                {canShowMore ? (
+                    <div>
+                        <Button
+                            disabled={mixesQuery.isFetching}
+                            onClick={() => setMixLimit(MIX_MAX)}
+                            size="xs"
+                            variant="subtle"
+                        >
+                            {mixesQuery.isFetching
+                                ? 'Loading…'
+                                : `Show more (${liveMixesRaw.length} found)`}
+                        </Button>
+                    </div>
+                ) : null}
             </section>
         </>
     );

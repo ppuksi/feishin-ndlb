@@ -5,13 +5,53 @@
  * renderer: the mpv playback engine is untouched and nothing is written to the library. Only one
  * preview plays at a time (module-level current audio), and a preview stops when its button
  * unmounts (route change, row collapse).
+ *
+ * Preview vs. the main player (mirrors the phone lane, Tempus ndlb.15): a preview never plays on
+ * top of real playback. Starting a preview pauses the main player, and the main player starting
+ * playback (from anywhere in the app) stops the preview — one audio feed at a time, in either
+ * direction.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './discover.module.css';
 
+import { usePlayerStoreBase } from '/@/renderer/store';
+import { PlayerStatus } from '/@/shared/types/types';
+
 let currentAudio: HTMLAudioElement | null = null;
 let currentStop: (() => void) | null = null;
+let playerWatcher: (() => void) | null = null;
+
+/** Stop whatever preview is playing and clear the shared slot. */
+const stopCurrentPreview = () => {
+    if (currentStop) {
+        currentStop();
+    }
+    if (currentAudio) {
+        currentAudio.pause();
+    }
+    currentAudio = null;
+    currentStop = null;
+};
+
+/**
+ * Watch the main player's status once: when real playback starts (any row, any page), the
+ * preview stops so the two audio feeds never overlap.
+ */
+const watchMainPlayer = () => {
+    if (playerWatcher) {
+        return;
+    }
+
+    playerWatcher = usePlayerStoreBase.subscribe(
+        (state) => state.player.status,
+        (status) => {
+            if (status === PlayerStatus.PLAYING) {
+                stopCurrentPreview();
+            }
+        },
+    );
+};
 
 export const PreviewButton = ({
     lazy,
@@ -26,7 +66,7 @@ export const PreviewButton = ({
 }) => {
     const [playing, setPlaying] = useState(false);
     const mine = useRef<HTMLAudioElement | null>(null);
-    const timer = useRef<number | null>(null);
+    const timer = useRef<null | number>(null);
     const stopMine = useCallback(() => {
         const audio = mine.current;
 
@@ -38,7 +78,7 @@ export const PreviewButton = ({
             audio.pause();
         }
         mine.current = null;
-        if (currentStop === stopMine) {
+        if (audio && currentAudio === audio) {
             currentAudio = null;
             currentStop = null;
         }
@@ -56,13 +96,13 @@ export const PreviewButton = ({
             if (audio) {
                 audio.pause();
             }
-            if (currentStop === stopMine) {
+            if (audio && currentAudio === audio) {
                 currentAudio = null;
                 currentStop = null;
             }
             mine.current = null;
         };
-    }, [stopMine]);
+    }, []);
 
     if (!url && !lazy) {
         return null;
@@ -105,6 +145,12 @@ export const PreviewButton = ({
         if (currentAudio) {
             currentAudio.pause();
         }
+        // one audio feed at a time: pause the main player (status flips to PAUSED synchronously)
+        const player = usePlayerStoreBase.getState();
+        if (player.player.status === PlayerStatus.PLAYING) {
+            player.mediaPause();
+        }
+        watchMainPlayer();
         startWith(resolvedUrl);
     };
 

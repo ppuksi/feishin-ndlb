@@ -28,6 +28,7 @@ import {
     fetchRemixes,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
+import { mixDateLabel, sortMixes } from '/@/renderer/features/ndlb/mix-utils';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -158,7 +159,7 @@ const DiscoverChartsPage = () => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [genre, setGenre] = useState('all');
-    const [mixSource, setMixSource] = useState<'mixcloud' | 'youtube'>('youtube');
+    const [mixSource, setMixSource] = useState<'mixcloud' | 'soundcloud' | 'youtube'>('youtube');
     const [expanded, setExpanded] = useState<null | string>(null);
     const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
     const busy = useRef<Record<string, boolean>>({});
@@ -331,7 +332,7 @@ const DiscoverChartsPage = () => {
 
     const charts = chartsQuery.data;
     const items = charts?.items ?? [];
-    const mixes = mixesQuery.data?.items ?? [];
+    const mixes = sortMixes(mixesQuery.data?.items ?? [], 'top');
 
     const renderRow = (
         key: string,
@@ -636,27 +637,25 @@ const DiscoverChartsPage = () => {
                             {genreLabel} ·{' '}
                             {mixSource === 'youtube'
                                 ? 'YouTube · 10 min+ · via mixlane'
-                                : 'Mixcloud · DJ mixes · play count'}
+                                : mixSource === 'mixcloud'
+                                  ? 'Mixcloud · DJ mixes · play count'
+                                  : 'SoundCloud · DJ mixes · via mixlane'}
                         </span>
                         <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-                            <button
-                                className={
-                                    mixSource === 'youtube' ? styles.chipActive : styles.chip
-                                }
-                                onClick={() => setMixSource('youtube')}
-                                type="button"
-                            >
-                                YouTube
-                            </button>
-                            <button
-                                className={
-                                    mixSource === 'mixcloud' ? styles.chipActive : styles.chip
-                                }
-                                onClick={() => setMixSource('mixcloud')}
-                                type="button"
-                            >
-                                Mixcloud
-                            </button>
+                            {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
+                                <button
+                                    className={mixSource === src ? styles.chipActive : styles.chip}
+                                    key={src}
+                                    onClick={() => setMixSource(src)}
+                                    type="button"
+                                >
+                                    {src === 'youtube'
+                                        ? 'YouTube'
+                                        : src === 'mixcloud'
+                                          ? 'Mixcloud'
+                                          : 'SoundCloud'}
+                                </button>
+                            ))}
                         </div>
                     </div>
                     {mixesQuery.isLoading ? (
@@ -696,6 +695,7 @@ const DiscoverChartsPage = () => {
                                     <div className={styles.mixTitle}>{mix.title}</div>
                                     <div className={styles.mixMeta}>
                                         {[
+                                            mixDateLabel(mix),
                                             mix.channel,
                                             formatDur(mix.durationSec),
                                             mix.views ? `${mix.views} plays` : '',

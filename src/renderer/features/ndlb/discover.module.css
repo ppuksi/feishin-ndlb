@@ -477,6 +477,35 @@ button.albumCoverBox:not(:disabled) {
     background: var(--theme-colors-border);
 }
 
+/* Golden "play from your library" button (owned Discover rows) — the badge it replaces. */
+.library-play-btn,
+.libraryPlayBtn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #d99a1e;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #f6d365 0%, #d99a1e 100%);
+    color: #241a00;
+    font-size: 0.62rem;
+    cursor: pointer;
+}
+
+.library-play-btn:hover,
+.libraryPlayBtn:hover {
+    filter: brightness(1.08);
+}
+
+.library-play-btn:disabled,
+.libraryPlayBtn:disabled {
+    cursor: default;
+    opacity: 0.7;
+}
+
 .genre-rows,
 .genreRows {
     display: flex;

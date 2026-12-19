@@ -550,10 +550,14 @@ export interface MixItem {
     created?: string;
     durationSec?: number;
     id?: string;
+    /** already on the library side: the file is on the pool or a matching album is owned */
+    inLibrary?: boolean;
     source?: string;
     tags?: string[];
     thumbnail?: string;
     title?: string;
+    /** mixlane upload date (YYYY-MM-DD), present for YouTube/SoundCloud rows */
+    uploadDate?: string;
     url?: string;
     views?: number;
 }
@@ -563,7 +567,7 @@ export const fetchMixes = async (
     target: BridgeTarget,
     q: string,
     limit = 12,
-    opts?: { signal?: AbortSignal; source?: 'mixcloud' | 'youtube' },
+    opts?: { signal?: AbortSignal; source?: 'mixcloud' | 'soundcloud' | 'youtube' },
 ): Promise<MixesResponse> => {
     const params = new URLSearchParams({
         limit: String(limit),
