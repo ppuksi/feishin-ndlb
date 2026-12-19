@@ -374,6 +374,57 @@ export const fetchFreshPreview = async (
     return data?.preview || null;
 };
 
+export interface MoverItem {
+    artist?: string;
+    change?: 'new' | number;
+    cover?: string;
+    deezerId?: string;
+    label?: string;
+    owned?: boolean;
+    prevRank?: null | number;
+    rank?: number;
+    songId?: string;
+    title?: string;
+}
+
+export interface MoversResponse {
+    against?: string;
+    count?: number;
+    date?: string;
+    down?: number;
+    enough?: boolean;
+    error?: string;
+    genre?: string;
+    gone?: number;
+    items?: MoverItem[];
+    label?: string;
+    message?: string;
+    new?: number;
+    trackedDays?: number;
+    up?: number;
+}
+
+/** GET /movers?genre= — rank changes between the last two daily chart snapshots. */
+export const fetchMovers = async (
+    target: BridgeTarget,
+    genre = 'beatport-top',
+    opts?: { signal?: AbortSignal },
+): Promise<MoversResponse> => {
+    const params = new URLSearchParams({ genre });
+
+    const res = await fetch(`${target.baseUrl}/movers?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as MoversResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data || {};
+};
+
 export interface ChartItem {
     album?: string;
     artist?: string;

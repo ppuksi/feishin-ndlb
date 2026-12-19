@@ -23,6 +23,7 @@ import {
     fetchFreshPreview,
     fetchLibPreview,
     fetchMixes,
+    fetchMovers,
     fetchRemixes,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
@@ -39,7 +40,13 @@ interface GenreDef {
     label: string;
 }
 
+const MOVER_GENRE = '__movers__';
+
 const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
+    {
+        group: 'Tracking',
+        items: [{ key: MOVER_GENRE, label: 'New & Rising' }],
+    },
     {
         group: 'Charts',
         items: [
@@ -70,6 +77,7 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
         group: 'Beatport',
         items: [
             { key: 'beatport-top', label: 'Beatport Top 100' },
+            { key: 'beatport-releases-top', label: 'Top 100 Releases' },
             { key: 'beatport-hype', label: 'Beatport Hype Top 100' },
             { key: 'beatport-hard-dance', label: 'Hard Dance / Hardcore' },
             { key: 'beatport-hard-techno', label: 'Hard Techno' },
@@ -149,16 +157,27 @@ const DiscoverChartsPage = () => {
 
     const genreLabel = ALL_GENRES.find((g) => g.key === genre)?.label || genre;
 
+    const isMovers = genre === MOVER_GENRE;
+    const canQuery = !!target && !!server && server.type === ServerType.NAVIDROME;
+
     const chartsQuery = useQuery({
-        enabled: !!target && !!server && server.type === ServerType.NAVIDROME,
+        enabled: canQuery && !isMovers,
         queryFn: ({ signal }) => fetchCharts(target as BridgeTarget, genre, 50, { signal }),
         queryKey: ['ndlb', 'charts', target?.baseUrl, genre],
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
 
+    const moversQuery = useQuery({
+        enabled: canQuery && isMovers,
+        queryFn: ({ signal }) => fetchMovers(target as BridgeTarget, 'beatport-top', { signal }),
+        queryKey: ['ndlb', 'movers', target?.baseUrl, 'beatport-top'],
+        retry: 1,
+        staleTime: 10 * 60 * 1000,
+    });
+
     const mixesQuery = useQuery({
-        enabled: !!target && !!server && server.type === ServerType.NAVIDROME,
+        enabled: canQuery && !isMovers,
         queryFn: ({ signal }) =>
             fetchMixes(
                 target as BridgeTarget,
@@ -315,7 +334,7 @@ const DiscoverChartsPage = () => {
                 />
                 {row.owned ? (
                     <Badge variant="default">In library</Badge>
-                ) : (
+                ) : charts?.source === 'beatport-releases' ? null : (
                     <>
                         <Button
                             disabled={pending || done}
@@ -359,6 +378,71 @@ const DiscoverChartsPage = () => {
                 ))}
             </div>
 
+            {isMovers ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>New &amp; Rising · Beatport Top 100</span>
+                        <span className={styles.source}>
+                            {moversQuery.data?.enough
+                                ? `${moversQuery.data.date} vs ${moversQuery.data.against} · new ${moversQuery.data.new ?? 0} · up ${moversQuery.data.up ?? 0} · down ${moversQuery.data.down ?? 0} · gone ${moversQuery.data.gone ?? 0}`
+                                : `${moversQuery.data?.trackedDays ?? 0} day(s) tracked`}
+                        </span>
+                    </div>
+                    {moversQuery.isLoading ? (
+                        <Spinner container size={22} />
+                    ) : moversQuery.error ? (
+                        <div className={styles.info}>
+                            Movers lookup failed:{' '}
+                            {moversQuery.error instanceof Error ? moversQuery.error.message : 'unknown'}
+                        </div>
+                    ) : !moversQuery.data?.enough ? (
+                        <div className={styles.info}>
+                            {moversQuery.data?.message ||
+                                'Tracking started: movers appear once there is a previous day to compare.'}
+                        </div>
+                    ) : (moversQuery.data.items ?? []).length === 0 ? (
+                        <div className={styles.empty}>No rank changes since the last snapshot.</div>
+                    ) : (
+                        <div className={styles.songList}>
+                            {(moversQuery.data.items ?? []).map((mv) => {
+                                const change = mv.change;
+                                const badge =
+                                    change === 'new'
+                                        ? 'NEW'
+                                        : typeof change === 'number' && change > 0
+                                          ? `+${change}`
+                                          : `${change ?? ''}`;
+                                const key = `m:${mv.title}|${mv.artist}`;
+
+                                return (
+                                    <div className={styles.chartRowWrap} key={key}>
+                                        <span
+                                            className={
+                                                change === 'new' || (typeof change === 'number' && change > 0)
+                                                    ? styles.requestOk
+                                                    : styles.requestError
+                                            }
+                                            style={{ fontWeight: 700, minWidth: 42, textAlign: 'right' }}
+                                        >
+                                            {badge}
+                                        </span>
+                                        {renderRow(`m:${key}`, {
+                                            album: mv.label,
+                                            artist: mv.artist,
+                                            cover: mv.cover,
+                                            deezerId: mv.deezerId,
+                                            owned: mv.owned,
+                                            rank: mv.rank,
+                                            songId: mv.songId,
+                                            title: mv.title || '',
+                                        })}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+            ) : (
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>{genreLabel}</span>
@@ -371,6 +455,8 @@ const DiscoverChartsPage = () => {
                                 ? 'traxsource.com chart · Android-UA fetch'
                                 : charts?.source === 'beatport'
                                   ? 'beatport.com chart · Android-UA headful fetch'
+                                  : charts?.source === 'beatport-releases'
+                                    ? 'beatport.com Top 100 Releases · Android-UA headful fetch'
                                   : 'Deezer chart'}
                         {charts?.count ? ` · ${charts.count} tracks` : ''}
                     </span>
@@ -439,7 +525,9 @@ const DiscoverChartsPage = () => {
                     </div>
                 )}
             </section>
+            )}
 
+            {!isMovers ? (
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>Full mixes</span>
@@ -513,6 +601,7 @@ const DiscoverChartsPage = () => {
                     </div>
                 )}
             </section>
+            ) : null}
         </div>
     );
 };
