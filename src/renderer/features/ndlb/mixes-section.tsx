@@ -1,0 +1,344 @@
+/**
+ * Full-mix search results in the DJ-sets row layout.
+ *
+ * The Charts page used to draw its own "Full mixes" card grid (external links, no download, no
+ * sort) while the artist page's DJ sets block was a row list with source chips, sort chips,
+ * Download / In library and Show more. The owner asked for the artist-page format everywhere,
+ * so this is that same block for any search string (a chart genre, a festival, a show name).
+ */
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import styles from './discover.module.css';
+
+import {
+    type BridgeTarget,
+    fetchMixes,
+    fetchMixJob,
+    loadBridgeTarget,
+    type MixItem,
+    requestMixDownload,
+} from '/@/renderer/features/ndlb/bridge';
+import {
+    formatDur,
+    mixDateLabel,
+    type MixSort,
+    sortMixes,
+} from '/@/renderer/features/ndlb/mix-utils';
+import { useCurrentServer } from '/@/renderer/store';
+import { Badge } from '/@/shared/components/badge/badge';
+import { Button } from '/@/shared/components/button/button';
+import { Spinner } from '/@/shared/components/spinner/spinner';
+
+const MIX_PAGE = 8;
+const MIX_MAX = 25;
+const MIX_JOB_MAX_MS = 20 * 60 * 1000;
+
+interface MixesSectionProps {
+    /** artist/label tag passed to the download request (so the row lands under the right name) */
+    artist?: string;
+    /** extra context after the title (e.g. the chart genre) */
+    note?: string;
+    /** the search string sent to mixlane / Mixcloud */
+    query: string;
+    /** section title, default "Full mixes" */
+    title?: string;
+}
+type MixJobState = { message?: string; state: 'done' | 'error' | 'idle' | 'running' };
+
+type MixSource = 'mixcloud' | 'soundcloud' | 'youtube';
+
+export const MixesSection = ({ artist, note, query, title = 'Full mixes' }: MixesSectionProps) => {
+    const server = useCurrentServer();
+    const serverUrl = server?.url;
+
+    const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
+    const [mixSource, setMixSource] = useState<MixSource>('youtube');
+    const [mixSort, setMixSort] = useState<MixSort>('top');
+    const [mixLimit, setMixLimit] = useState(MIX_PAGE);
+    const [mixJobs, setMixJobs] = useState<Record<string, MixJobState>>({});
+    const mixBusy = useRef<Record<string, boolean>>({});
+    const mixStartedAt = useRef<Record<string, number>>({});
+
+    useEffect(() => {
+        let cancelled = false;
+
+        loadBridgeTarget(serverUrl).then((resolved) => {
+            if (!cancelled) {
+                setTarget(resolved);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [serverUrl]);
+
+    useEffect(() => {
+        setMixJobs({});
+        setMixLimit(MIX_PAGE);
+        mixBusy.current = {};
+    }, [query, mixSource]);
+
+    const mixesQuery = useQuery({
+        enabled: !!target && !!query,
+        queryFn: ({ signal }) =>
+            fetchMixes(target as BridgeTarget, query, mixLimit, { signal, source: mixSource }),
+        queryKey: ['ndlb', 'mixes', target?.baseUrl, query, mixSource, mixLimit],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
+    });
+
+    const runningIds = useMemo(
+        () =>
+            Object.entries(mixJobs)
+                .filter(([, st]) => st.state === 'running')
+                .map(([id]) => id),
+        [mixJobs],
+    );
+
+    useEffect(() => {
+        if (!target || runningIds.length === 0) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        const timer = window.setInterval(async () => {
+            for (const id of runningIds) {
+                const startedAt = mixStartedAt.current[id] || Date.now();
+                if (Date.now() - startedAt > MIX_JOB_MAX_MS) {
+                    setMixJobs((prev) => ({
+                        ...prev,
+                        [id]: {
+                            message: 'still downloading - open the library later to check',
+                            state: 'error' as const,
+                        },
+                    }));
+                    continue;
+                }
+                try {
+                    const job = await fetchMixJob(target, id);
+                    if (cancelled) {
+                        return;
+                    }
+                    if (job.status === 'done') {
+                        setMixJobs((prev) => ({ ...prev, [id]: { state: 'done' } }));
+                    } else if (job.status === 'error') {
+                        setMixJobs((prev) => ({
+                            ...prev,
+                            [id]: { message: job.error || 'download failed', state: 'error' },
+                        }));
+                    }
+                } catch (err) {
+                    if (!cancelled) {
+                        setMixJobs((prev) => ({
+                            ...prev,
+                            [id]: {
+                                message: err instanceof Error ? err.message : 'bridge error',
+                                state: 'error',
+                            },
+                        }));
+                    }
+                }
+            }
+        }, 4000);
+
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+        };
+    }, [runningIds, target]);
+
+    const downloadMix = useCallback(
+        async (mix: MixItem) => {
+            if (!target || !mix.id || mixBusy.current[mix.id]) {
+                return;
+            }
+            mixBusy.current[mix.id] = true;
+            mixStartedAt.current[mix.id] = Date.now();
+            setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'running' } }));
+            try {
+                const res = await requestMixDownload(target, mix.id, artist ? { artist } : {});
+                if (res.status === 'done') {
+                    setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'done' } }));
+                } else if (res.status === 'error') {
+                    setMixJobs((prev) => ({
+                        ...prev,
+                        [mix.id as string]: {
+                            message: res.error || 'download failed',
+                            state: 'error',
+                        },
+                    }));
+                }
+            } catch (err) {
+                setMixJobs((prev) => ({
+                    ...prev,
+                    [mix.id as string]: {
+                        message: err instanceof Error ? err.message : 'download failed',
+                        state: 'error',
+                    },
+                }));
+            } finally {
+                mixBusy.current[mix.id] = false;
+            }
+        },
+        [artist, target],
+    );
+
+    const rawAll = mixesQuery.data?.items ?? [];
+    const mixes = sortMixes(rawAll, mixSort);
+    const visible = mixes.slice(0, mixLimit);
+    const canShowMore = rawAll.length >= mixLimit && mixLimit < MIX_MAX;
+
+    return (
+        <section className={`${styles.section} ${styles.mixSection}`}>
+            <div className={styles.sectionTitle}>
+                <span>{title}</span>
+                <span className={styles.source}>
+                    {note ? `${note} · ` : ''}
+                    {mixSource === 'youtube'
+                        ? 'YouTube · 10 min+ · via mixlane'
+                        : mixSource === 'mixcloud'
+                          ? 'Mixcloud · DJ mixes · play count'
+                          : 'SoundCloud · DJ mixes · via mixlane'}
+                </span>
+                <div className={styles.mixActions}>
+                    {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
+                        <button
+                            className={mixSource === src ? styles.chipActive : styles.chip}
+                            key={src}
+                            onClick={() => {
+                                setMixSource(src);
+                                setMixLimit(MIX_PAGE);
+                            }}
+                            type="button"
+                        >
+                            {src === 'youtube'
+                                ? 'YouTube'
+                                : src === 'mixcloud'
+                                  ? 'Mixcloud'
+                                  : 'SoundCloud'}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div className={styles.chipRow}>
+                {(
+                    [
+                        ['top', 'Top (popular + fresh)'],
+                        ['newest', 'Newest'],
+                        ['plays', 'Most played'],
+                    ] as [MixSort, string][]
+                ).map(([key, label]) => (
+                    <button
+                        className={`${styles.chip} ${mixSort === key ? styles.chipActive : ''}`}
+                        key={key}
+                        onClick={() => setMixSort(key)}
+                        type="button"
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            {mixesQuery.isLoading ? (
+                <Spinner container size={22} />
+            ) : mixesQuery.error || mixesQuery.data?.error ? (
+                <div className={styles.info}>
+                    Mixes lookup failed:{' '}
+                    {mixesQuery.error instanceof Error
+                        ? mixesQuery.error.message
+                        : mixesQuery.data?.error || 'unknown'}
+                </div>
+            ) : visible.length === 0 ? (
+                <div className={styles.empty}>No mixes found for this query.</div>
+            ) : (
+                <div className={styles.mixList}>
+                    {visible.map((mix) => {
+                        const job = mix.id ? mixJobs[mix.id] : undefined;
+                        const state = job?.state ?? 'idle';
+                        const inLibrary = !!mix.inLibrary || state === 'done';
+
+                        return (
+                            <div className={styles.mixRow} key={mix.id || mix.title}>
+                                {mix.thumbnail ? (
+                                    <img
+                                        alt=""
+                                        className={styles.mixRowThumb}
+                                        onError={(e) => {
+                                            (e.currentTarget as HTMLImageElement).style.display =
+                                                'none';
+                                        }}
+                                        src={mix.thumbnail}
+                                    />
+                                ) : null}
+                                <div className={styles.mixRowCols}>
+                                    {mix.url ? (
+                                        <a
+                                            className={`${styles.mixRowTitle} ${styles.textLink}`}
+                                            href={mix.url}
+                                            rel="noreferrer"
+                                            target="_blank"
+                                            title={mix.title}
+                                        >
+                                            {mix.title}
+                                        </a>
+                                    ) : (
+                                        <span className={styles.mixRowTitle} title={mix.title}>
+                                            {mix.title}
+                                        </span>
+                                    )}
+                                    <span className={styles.mixRowMeta} title={mix.title}>
+                                        {[
+                                            mixDateLabel(mix),
+                                            mix.channel,
+                                            formatDur(mix.durationSec),
+                                            mix.views ? `${mix.views} plays` : '',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </span>
+                                </div>
+                                <span className={styles.mixRowSlot}>
+                                    {inLibrary ? (
+                                        <Badge variant="default">In library</Badge>
+                                    ) : state === 'running' ? (
+                                        <span className={styles.requestNote}>Downloading…</span>
+                                    ) : (
+                                        <Button
+                                            disabled={!mix.id}
+                                            onClick={() => downloadMix(mix)}
+                                            size="xs"
+                                            variant="subtle"
+                                        >
+                                            {state === 'error' ? 'Retry' : 'Download'}
+                                        </Button>
+                                    )}
+                                    {state === 'error' && job?.message ? (
+                                        <span className={styles.requestError}>{job.message}</span>
+                                    ) : null}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {canShowMore ? (
+                <div>
+                    <Button
+                        disabled={mixesQuery.isFetching}
+                        onClick={() => setMixLimit(MIX_MAX)}
+                        size="xs"
+                        variant="subtle"
+                    >
+                        {mixesQuery.isFetching ? 'Loading…' : `Show more (${rawAll.length} found)`}
+                    </Button>
+                </div>
+            ) : null}
+        </section>
+    );
+};
+
+export default MixesSection;

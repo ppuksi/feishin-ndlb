@@ -6,6 +6,7 @@ export enum AppRoute {
     DISCOVER_ARTIST_NAME = '/discover/artist-name',
     DISCOVER_CHARTS = '/discover/charts',
     DISCOVER_TAG = '/discover/tag',
+    DISCOVER_DJ_SETS = '/dj-sets',
     EXPLORE = '/explore',
     FAKE_LIBRARY_ALBUM_DETAILS = '/library/albums/dummy/:albumId',
     FAVORITES = '/favorites',

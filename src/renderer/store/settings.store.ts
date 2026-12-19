@@ -1017,7 +1017,10 @@ export enum SidebarItem {
     ALBUMS = 'Albums',
     ARTISTS = 'Artists',
     ARTISTS_ALL = 'Artists-all',
+    CHARTS = 'Charts',
     COLLECTIONS = 'Collections',
+    DISCOVER = 'Discover',
+    DJ_SETS = 'DJ Sets',
     FAVORITES = 'Favorites',
     FOLDERS = 'Folders',
     GENRES = 'Genres',
@@ -1187,6 +1190,12 @@ export const sidebarItems: SidebarItemType[] = [
         id: 'Charts',
         label: i18n.t('page.sidebar.charts'),
         route: AppRoute.DISCOVER_CHARTS,
+    },
+    {
+        disabled: false,
+        id: 'DJ Sets',
+        label: i18n.t('page.sidebar.djSets'),
+        route: AppRoute.DISCOVER_DJ_SETS,
     },
     {
         disabled: false,
@@ -2983,10 +2992,30 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 37) {
+                    // ndlb fork: DJ Sets tab right after Charts
+                    if (!state.general.sidebarItems.some((item) => item.id === 'DJ Sets')) {
+                        const djSetsItem = {
+                            disabled: false,
+                            id: 'DJ Sets',
+                            label: i18n.t('page.sidebar.djSets'),
+                            route: AppRoute.DISCOVER_DJ_SETS,
+                        };
+                        const chartsIndex = state.general.sidebarItems.findIndex(
+                            (item) => item.id === 'Charts',
+                        );
+                        if (chartsIndex >= 0) {
+                            state.general.sidebarItems.splice(chartsIndex + 1, 0, djSetsItem);
+                        } else {
+                            state.general.sidebarItems.push(djSetsItem);
+                        }
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 36,
+            version: 37,
         },
     ),
 );

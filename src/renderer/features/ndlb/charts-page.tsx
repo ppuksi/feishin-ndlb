@@ -21,11 +21,10 @@ import {
     type BridgeTarget,
     type ChartItem,
     fetchCharts,
-    fetchMixes,
     fetchMovers,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
-import { mixDateLabel, sortMixes } from '/@/renderer/features/ndlb/mix-utils';
+import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
@@ -145,19 +144,6 @@ const showsRemixes = (genre: string): boolean =>
     genre.startsWith('hardstyle-com') ||
     genre === 'hardcore-com';
 
-const formatDur = (sec?: number): string => {
-    if (!sec || sec <= 0) {
-        return '';
-    }
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = Math.floor(sec % 60);
-
-    return h > 0
-        ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-        : `${m}:${String(s).padStart(2, '0')}`;
-};
-
 const DiscoverChartsPage = () => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
@@ -165,7 +151,6 @@ const DiscoverChartsPage = () => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [genre, setGenre] = useState('all');
-    const [mixSource, setMixSource] = useState<'mixcloud' | 'soundcloud' | 'youtube'>('youtube');
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
     const busy = useRef<Record<string, boolean>>({});
@@ -227,31 +212,21 @@ const DiscoverChartsPage = () => {
         staleTime: 10 * 60 * 1000,
     });
 
-    const mixesQuery = useQuery({
-        enabled: canQuery && !isMovers,
-        queryFn: ({ signal }) =>
-            fetchMixes(
-                target as BridgeTarget,
-                `${(() => {
-                    const base = genreLabel
-                        .replace(/^Spotify\s+/, '')
-                        .replace(/^Traxsource\s+/, '')
-                        .replace(/^Beatport\s+/, '')
-                        .replace(/\s+Weekly$/, '')
-                        .replace(/\s+Pre-orders$/, '')
-                        .replace(/\s+Top 100$/, '');
-                    if (base === 'Global Top') {
-                        return 'top hits';
-                    }
-                    return base === '' || base === 'Top 100' || base === 'Hype' ? 'house' : base;
-                })()} mix ${new Date().getFullYear()}`,
-                8,
-                { signal, source: mixSource },
-            ),
-        queryKey: ['ndlb', 'mixes', target?.baseUrl, genre, mixSource],
-        retry: 1,
-        staleTime: 30 * 60 * 1000,
-    });
+    // The chart's own search string for full mixes, e.g. "Trance mix 2026" (the shared
+    // MixesSection does the searching + downloading in the artist-page DJ-sets format).
+    const mixQuery = `${(() => {
+        const base = genreLabel
+            .replace(/^Spotify\s+/, '')
+            .replace(/^Traxsource\s+/, '')
+            .replace(/^Beatport\s+/, '')
+            .replace(/\s+Weekly$/, '')
+            .replace(/\s+Pre-orders$/, '')
+            .replace(/\s+Top 100$/, '');
+        if (base === 'Global Top') {
+            return 'top hits';
+        }
+        return base === '' || base === 'Top 100' || base === 'Hype' ? 'house' : base;
+    })()} mix ${new Date().getFullYear()}`;
 
     const fetchRow = useCallback(
         async (key: string, artist: string, title: string) => {
@@ -322,7 +297,6 @@ const DiscoverChartsPage = () => {
 
     const charts = chartsQuery.data;
     const items = charts?.items ?? [];
-    const mixes = sortMixes(mixesQuery.data?.items ?? [], 'top');
 
     const renderRow = (key: string, row: ChartItem) => (
         <TrackRow
@@ -487,84 +461,7 @@ const DiscoverChartsPage = () => {
             )}
 
             {!isMovers ? (
-                <section className={styles.section}>
-                    <div className={styles.sectionTitle}>
-                        <span>Full mixes</span>
-                        <span className={styles.source}>
-                            {genreLabel} ·{' '}
-                            {mixSource === 'youtube'
-                                ? 'YouTube · 10 min+ · via mixlane'
-                                : mixSource === 'mixcloud'
-                                  ? 'Mixcloud · DJ mixes · play count'
-                                  : 'SoundCloud · DJ mixes · via mixlane'}
-                        </span>
-                        <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-                            {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
-                                <button
-                                    className={mixSource === src ? styles.chipActive : styles.chip}
-                                    key={src}
-                                    onClick={() => setMixSource(src)}
-                                    type="button"
-                                >
-                                    {src === 'youtube'
-                                        ? 'YouTube'
-                                        : src === 'mixcloud'
-                                          ? 'Mixcloud'
-                                          : 'SoundCloud'}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    {mixesQuery.isLoading ? (
-                        <Spinner container size={22} />
-                    ) : mixesQuery.error || mixesQuery.data?.error ? (
-                        <div className={styles.info}>
-                            Mixes lookup failed:{' '}
-                            {mixesQuery.error instanceof Error
-                                ? mixesQuery.error.message
-                                : mixesQuery.data?.error || 'unknown'}
-                        </div>
-                    ) : mixes.length === 0 ? (
-                        <div className={styles.empty}>No mixes found for this genre.</div>
-                    ) : (
-                        <div className={styles.mixesGrid}>
-                            {mixes.map((mix) => (
-                                <a
-                                    className={styles.mixCard}
-                                    href={mix.url}
-                                    key={mix.id || mix.title}
-                                    rel="noreferrer"
-                                    target="_blank"
-                                    title={mix.title}
-                                >
-                                    {mix.thumbnail ? (
-                                        <img
-                                            alt=""
-                                            className={styles.mixThumb}
-                                            onError={(e) => {
-                                                (
-                                                    e.currentTarget as HTMLImageElement
-                                                ).style.display = 'none';
-                                            }}
-                                            src={mix.thumbnail}
-                                        />
-                                    ) : null}
-                                    <div className={styles.mixTitle}>{mix.title}</div>
-                                    <div className={styles.mixMeta}>
-                                        {[
-                                            mixDateLabel(mix),
-                                            mix.channel,
-                                            formatDur(mix.durationSec),
-                                            mix.views ? `${mix.views} plays` : '',
-                                        ]
-                                            .filter(Boolean)
-                                            .join(' · ')}
-                                    </div>
-                                </a>
-                            ))}
-                        </div>
-                    )}
-                </section>
+                <MixesSection note={genreLabel} query={mixQuery} title="Full mixes" />
             ) : null}
             {remixTarget ? (
                 <RemixWindow

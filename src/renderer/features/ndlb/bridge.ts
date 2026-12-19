@@ -1503,3 +1503,101 @@ export const fetchLatest = async (
 
     return data ?? {};
 };
+
+/** One owned DJ set row of GET /dj-sets. */
+export interface DjSetRow {
+    albumId: string;
+    artist?: string;
+    cover?: string;
+    durationSec?: number;
+    name: string;
+    songCount?: number;
+    why?: string;
+    year?: number | string;
+}
+
+export interface DjSetsResponse {
+    cached?: boolean;
+    count?: number;
+    error?: string;
+    generatedAt?: number;
+    items?: DjSetRow[];
+    note?: string;
+    pending?: boolean;
+    refreshing?: boolean;
+    total?: number;
+}
+
+/** GET /dj-sets — every DJ set the library holds (bridge scans albums, DB-cached 12 h). */
+export const fetchDjSets = async (
+    target: BridgeTarget,
+    limit = 200,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<DjSetsResponse> => {
+    const params = new URLSearchParams({ limit: String(limit) });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/dj-sets?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as DjSetsResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface RecentAlbumRow {
+    albumId: string;
+    artist?: string;
+    artistId?: string;
+    created?: string;
+    duration?: number;
+    songCount?: number;
+    title: string;
+    year?: number | string;
+}
+
+export interface RecentResponse {
+    albums?: RecentAlbumRow[];
+    cached?: boolean;
+    error?: string;
+    generatedAt?: number;
+    tracks?: RecentTrackRow[];
+}
+
+export interface RecentTrackRow {
+    album?: string;
+    albumId?: string;
+    artist?: string;
+    durationMs?: number;
+    owned?: boolean;
+    songId?: string;
+    title: string;
+}
+
+/** GET /recent — newest albums added to the library plus their tracks (collective view). */
+export const fetchRecentAdditions = async (
+    target: BridgeTarget,
+    limit = 12,
+    opts?: { signal?: AbortSignal },
+): Promise<RecentResponse> => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    const res = await fetch(`${target.baseUrl}/recent?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as null | RecentResponse;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};

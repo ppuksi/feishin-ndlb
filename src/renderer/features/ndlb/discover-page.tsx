@@ -19,20 +19,19 @@ import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
-import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import {
     artistImageUrl,
     type BridgeTarget,
     type DiscoverArtistRow,
     type DiscoverMode,
     fetchDiscover,
-    fetchLatest,
     fetchSimilarSongs,
     fetchTopSongs,
     loadBridgeTarget,
     requestArtist,
     searchArtists,
 } from '/@/renderer/features/ndlb/bridge';
+import { FreshDiscoveriesTab, RecentAddedTab } from '/@/renderer/features/ndlb/discover-tabs';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -57,6 +56,8 @@ const DiscoverPage = () => {
     // explicit: an artist id chosen for this seed, or undefined for "bridge picks a random one"
     const [explicit, setExplicit] = useState<null | { id?: string; nonce: number }>(null);
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
+    /** DISCOVER (this seed) | NEW & FRESH | LATEST (my recent library additions) */
+    const [tab, setTab] = useState<'discover' | 'fresh' | 'latest'>('discover');
     const [artistTerm, setArtistTerm] = useState('');
     const [mode, setMode] = useState<DiscoverMode>('balanced');
     const [roll, setRoll] = useState(0);
@@ -135,14 +136,6 @@ const DiscoverPage = () => {
     const seedId = discoverQuery.data?.artist?.id || requestedSeed;
     const seedName = discoverQuery.data?.artist?.name;
 
-    const infoQuery = useQuery({
-        ...artistsQueries.albumArtistInfo({
-            query: { id: seedId as string, limit: 12 },
-            serverId: serverId as string,
-        }),
-        enabled: !!seedId && !!serverId,
-    });
-
     // Top songs come from Deezer through the bridge (owned flags computed against the library),
     // NOT Navidrome getTopSongs: that one can only return songs you already own.
     const topSongsQuery = useQuery({
@@ -178,18 +171,6 @@ const DiscoverPage = () => {
     });
 
     const similarSongs = similarSongsQuery.data?.items ?? [];
-
-    // Bottom strip: what the store learned or saw released most recently (artists, albums, songs).
-    const latestQuery = useQuery({
-        enabled: !!target && server?.type === ServerType.NAVIDROME,
-        queryFn: ({ signal }) => fetchLatest(target as BridgeTarget, 12, { signal }),
-        queryKey: ['ndlb', 'latest', target?.baseUrl],
-        retry: 1,
-        staleTime: 10 * 60 * 1000,
-    });
-    const latestArtists = latestQuery.data?.artists ?? [];
-    const latestAlbums = latestQuery.data?.albums ?? [];
-    const latestSongs = latestQuery.data?.songs ?? [];
 
     const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
     const songBusy = useRef<Record<string, boolean>>({});
@@ -231,15 +212,6 @@ const DiscoverPage = () => {
         setExplicit({ id: undefined, nonce: (explicit?.nonce ?? 0) + 1 });
         setRequests({});
     }, [explicit?.nonce]);
-
-    const openArtist = useCallback(
-        (artistId: string) => {
-            navigate(
-                generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, { albumArtistId: artistId }),
-            );
-        },
-        [navigate],
-    );
 
     const openDetail = useCallback(
         (mbid: string) => {
@@ -305,7 +277,6 @@ const DiscoverPage = () => {
     );
 
     const bridgeRows = discoverQuery.data?.similar ?? [];
-    const navidromeSimilar = infoQuery.data?.similarArtists ?? [];
     const discoverReady = target !== null && target !== undefined;
     const seedLabel = seedName || '…';
 
@@ -356,477 +327,359 @@ const DiscoverPage = () => {
 
     return (
         <div className={styles.page}>
-            <div className={styles.header}>
-                <div className={styles.heading}>
-                    <span className={styles.title}>Discover</span>
-                    <span className={styles.seed}>Seed: {seedLabel}</span>
-                </div>
-                <div className={styles.headerActions}>
-                    <Button
-                        disabled={!discoverReady || discoverQuery.isFetching}
-                        onClick={shuffle}
-                        size="sm"
-                        variant="subtle"
-                    >
-                        Shuffle seed
-                    </Button>
-                </div>
-            </div>
-
-            <div className={styles.artistLookup}>
-                <TextInput
-                    miw={280}
-                    onChange={(e) => setArtistTerm(e.currentTarget.value)}
-                    placeholder="Find an artist: albums, top songs, remixes, DJ sets"
-                    size="sm"
-                    value={artistTerm}
-                />
-            </div>
-
-            {term.length >= 2 ? (
-                <div className={styles.artistLookupList}>
-                    {artistLookupQuery.isLoading ? (
-                        <span className={styles.source}>Searching MusicBrainz...</span>
-                    ) : artistLookupQuery.error ? (
-                        <span className={styles.requestError}>
-                            Artist lookup failed:{' '}
-                            {artistLookupQuery.error instanceof Error
-                                ? artistLookupQuery.error.message
-                                : 'unknown'}{' '}
-                            <Button
-                                onClick={() => artistLookupQuery.refetch()}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                Retry
-                            </Button>
-                        </span>
-                    ) : (artistLookupQuery.data?.artists ?? []).length === 0 ? (
-                        <span className={styles.source}>No artist found for {term}.</span>
-                    ) : (
-                        (artistLookupQuery.data?.artists ?? []).map((c) => (
-                            <button
-                                className={styles.lookupRow}
-                                key={c.mbid}
-                                onClick={() => {
-                                    setArtistTerm('');
-                                    openDetail(c.mbid);
-                                }}
-                                type="button"
-                            >
-                                <span className={styles.songName}>{c.name}</span>
-                                <span className={styles.lookupMeta}>
-                                    {[c.disambiguation, c.type, c.country]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                </span>
-                            </button>
-                        ))
-                    )}
-                </div>
-            ) : null}
-
-            {infoText ? <div className={styles.info}>{infoText}</div> : null}
-
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Similar but not obvious</span>
-                    <span className={styles.source}>
-                        {discoverQuery.data?.source === 'musicdb'
-                            ? `via musicdb explore · ${mode}`
-                            : 'via ListenBrainz'}
-                    </span>
-                </div>
-                <div className={styles.chipRow}>
-                    {(['conservative', 'balanced', 'adventurous'] as DiscoverMode[]).map((m) => (
-                        <button
-                            className={`${styles.chip} ${m === mode ? styles.chipActive : ''}`}
-                            key={m}
-                            onClick={() => pinSeed(m)}
-                            title={
-                                m === 'conservative'
-                                    ? 'Close neighbours, library allowed'
-                                    : m === 'adventurous'
-                                      ? 'Deep cuts, low listener counts, unowned first'
-                                      : 'Same ballpark, the obvious top artists cut'
-                            }
-                            type="button"
-                        >
-                            {m}
-                        </button>
-                    ))}
+            <div className={styles.chipRow}>
+                {(
+                    [
+                        ['discover', 'Discover'],
+                        ['fresh', 'New & Fresh'],
+                        ['latest', 'Latest'],
+                    ] as ['discover' | 'fresh' | 'latest', string][]
+                ).map(([key, label]) => (
                     <button
-                        className={styles.chip}
-                        onClick={() => setRoll((n) => n + 1)}
-                        title="Another set from the same seed"
+                        className={tab === key ? styles.chipActive : styles.chip}
+                        key={key}
+                        onClick={() => setTab(key)}
+                        title={
+                            key === 'discover'
+                                ? 'Similar artists and songs for the seed artist'
+                                : key === 'fresh'
+                                  ? 'Newest artists, albums and tracks the store learned about'
+                                  : 'What you added to your library lately'
+                        }
                         type="button"
                     >
-                        Reshuffle suggestions
+                        {label}
                     </button>
-                    {discoverQuery.isFetching ? <Spinner size={16} /> : null}
-                </div>
-                {discoverQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : bridgeRows.length > 0 ? (
-                    <div className={styles.grid}>
-                        {bridgeRows.map((row) => {
-                            const req = requests[row.mbid];
+                ))}
+            </div>
 
-                            return (
-                                <div className={styles.card} key={row.mbid || row.name}>
-                                    <div className={styles.cardImageBox}>
-                                        <img
-                                            alt={row.name}
-                                            className={styles.cardImage}
-                                            onError={(e) => {
-                                                (
-                                                    e.currentTarget as HTMLImageElement
-                                                ).style.display = 'none';
-                                            }}
-                                            src={artistImageUrl(
-                                                (target as BridgeTarget).baseUrl,
-                                                row.mbid,
-                                                row.name,
-                                            )}
-                                        />
-                                    </div>
-                                    <div className={styles.cardTop}>
-                                        <button
-                                            className={`${styles.cardName} ${styles.clickable}`}
-                                            onClick={() => openDiscoverArtist(row)}
-                                            title={`Open ${row.name} (bio, discography)`}
-                                            type="button"
-                                        >
-                                            {row.name}
-                                        </button>
-                                        {row.owned ? (
-                                            <span
-                                                title={
-                                                    row.matchedBy === 'name'
-                                                        ? 'Matched by artist name (no MusicBrainz id on the library artist)'
-                                                        : 'Matched by MusicBrainz id'
-                                                }
-                                            >
-                                                <Badge variant="default">
-                                                    In library
-                                                    {row.albumCount ? ` (${row.albumCount})` : ''}
-                                                </Badge>
-                                            </span>
-                                        ) : null}
-                                    </div>
-                                    {reasonOf(row) ? (
-                                        <div className={styles.comment}>{reasonOf(row)}</div>
-                                    ) : null}
-                                    {row.tier || row.newRelease ? (
-                                        <div className={styles.comment}>
-                                            {[
-                                                row.tier
-                                                    ? row.tier === 'deep_cut'
-                                                        ? 'deep cut'
-                                                        : row.tier
-                                                    : '',
-                                                row.newRelease ? 'new release' : '',
-                                            ]
+            {tab === 'fresh' ? (
+                <FreshDiscoveriesTab target={target as BridgeTarget} />
+            ) : tab === 'latest' ? (
+                <RecentAddedTab serverId={serverId} target={target as BridgeTarget} />
+            ) : (
+                <>
+                    <div className={styles.header}>
+                        <div className={styles.heading}>
+                            <span className={styles.title}>Discover</span>
+                            <span className={styles.seed}>Seed: {seedLabel}</span>
+                        </div>
+                        <div className={styles.headerActions}>
+                            <Button
+                                disabled={!discoverReady || discoverQuery.isFetching}
+                                onClick={shuffle}
+                                size="sm"
+                                variant="subtle"
+                            >
+                                Shuffle seed
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div className={styles.artistLookup}>
+                        <TextInput
+                            miw={280}
+                            onChange={(e) => setArtistTerm(e.currentTarget.value)}
+                            placeholder="Find an artist: albums, top songs, remixes, DJ sets"
+                            size="sm"
+                            value={artistTerm}
+                        />
+                    </div>
+
+                    {term.length >= 2 ? (
+                        <div className={styles.artistLookupList}>
+                            {artistLookupQuery.isLoading ? (
+                                <span className={styles.source}>Searching MusicBrainz...</span>
+                            ) : artistLookupQuery.error ? (
+                                <span className={styles.requestError}>
+                                    Artist lookup failed:{' '}
+                                    {artistLookupQuery.error instanceof Error
+                                        ? artistLookupQuery.error.message
+                                        : 'unknown'}{' '}
+                                    <Button
+                                        onClick={() => artistLookupQuery.refetch()}
+                                        size="xs"
+                                        variant="subtle"
+                                    >
+                                        Retry
+                                    </Button>
+                                </span>
+                            ) : (artistLookupQuery.data?.artists ?? []).length === 0 ? (
+                                <span className={styles.source}>No artist found for {term}.</span>
+                            ) : (
+                                (artistLookupQuery.data?.artists ?? []).map((c) => (
+                                    <button
+                                        className={styles.lookupRow}
+                                        key={c.mbid}
+                                        onClick={() => {
+                                            setArtistTerm('');
+                                            openDetail(c.mbid);
+                                        }}
+                                        type="button"
+                                    >
+                                        <span className={styles.songName}>{c.name}</span>
+                                        <span className={styles.lookupMeta}>
+                                            {[c.disambiguation, c.type, c.country]
                                                 .filter(Boolean)
                                                 .join(' · ')}
-                                        </div>
-                                    ) : null}
-                                    {!row.owned && row.mbid ? (
-                                        <div className={styles.cardBottom}>
-                                            <Button
-                                                disabled={
-                                                    req?.state === 'pending' ||
-                                                    req?.state === 'done'
-                                                }
-                                                onClick={() => requestRow(row)}
-                                                size="xs"
-                                                variant="subtle"
-                                            >
-                                                {req?.state === 'pending'
-                                                    ? 'Requesting…'
-                                                    : req?.state === 'done'
-                                                      ? 'Done'
-                                                      : 'Request'}
-                                            </Button>
-                                            {req?.message ? (
-                                                <span
-                                                    className={
-                                                        req.state === 'error'
-                                                            ? styles.requestError
-                                                            : styles.requestNote
-                                                    }
-                                                >
-                                                    {req.message}
-                                                </span>
-                                            ) : null}
-                                        </div>
-                                    ) : null}
-                                </div>
-                            );
-                        })}
-                    </div>
-                ) : (
-                    <div className={styles.empty}>No similar artists returned for this seed.</div>
-                )}
-            </section>
+                                        </span>
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                    ) : null}
 
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Similar artists in your library</span>
-                    <span className={styles.source}>via Navidrome</span>
-                </div>
-                {infoQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : navidromeSimilar.length > 0 ? (
-                    <div className={styles.chipRow}>
-                        {navidromeSimilar.map((a) => (
+                    {infoText ? <div className={styles.info}>{infoText}</div> : null}
+
+                    <section className={styles.section}>
+                        <div className={styles.sectionTitle}>
+                            <span>Similar but not obvious</span>
+                            <span className={styles.source}>
+                                {discoverQuery.data?.source === 'musicdb'
+                                    ? `via musicdb explore · ${mode}`
+                                    : 'via ListenBrainz'}
+                            </span>
+                        </div>
+                        <div className={styles.chipRow}>
+                            {(['conservative', 'balanced', 'adventurous'] as DiscoverMode[]).map(
+                                (m) => (
+                                    <button
+                                        className={`${styles.chip} ${m === mode ? styles.chipActive : ''}`}
+                                        key={m}
+                                        onClick={() => pinSeed(m)}
+                                        title={
+                                            m === 'conservative'
+                                                ? 'Close neighbours, library allowed'
+                                                : m === 'adventurous'
+                                                  ? 'Deep cuts, low listener counts, unowned first'
+                                                  : 'Same ballpark, the obvious top artists cut'
+                                        }
+                                        type="button"
+                                    >
+                                        {m}
+                                    </button>
+                                ),
+                            )}
                             <button
                                 className={styles.chip}
-                                key={a.id}
-                                onClick={() => openArtist(a.id)}
+                                onClick={() => setRoll((n) => n + 1)}
+                                title="Another set from the same seed"
                                 type="button"
                             >
-                                {a.name}
+                                Reshuffle suggestions
                             </button>
-                        ))}
-                    </div>
-                ) : (
-                    <div className={styles.empty}>
-                        Navidrome has no similar artists for this seed.
-                    </div>
-                )}
-            </section>
+                            {discoverQuery.isFetching ? <Spinner size={16} /> : null}
+                        </div>
+                        {discoverQuery.isLoading ? (
+                            <Spinner container size={22} />
+                        ) : bridgeRows.length > 0 ? (
+                            <div className={styles.grid}>
+                                {bridgeRows.map((row) => {
+                                    const req = requests[row.mbid];
 
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Top songs</span>
-                    <span className={styles.source}>
-                        via Deezer
-                        {topSongs.length > 0
-                            ? ` · ${topSongs.filter((s) => !s.owned).length} to fetch`
-                            : ''}
-                    </span>
-                </div>
-                {topSongsQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : topSongsQuery.error ? (
-                    <div className={styles.empty}>
-                        Top songs lookup failed:{' '}
-                        {topSongsQuery.error instanceof Error
-                            ? topSongsQuery.error.message
-                            : 'unknown'}
-                    </div>
-                ) : topSongs.length > 0 ? (
-                    <div>
-                        {topSongs.map((song) => {
-                            const key = `top|${song.artist || ''}|${song.title}`;
-
-                            return (
-                                <TrackRow
-                                    key={key}
-                                    onFetch={() =>
-                                        fetchSimilarSong(
-                                            key,
-                                            song.artist || seedName || '',
-                                            song.title,
-                                        )
-                                    }
-                                    onOpenArtist={openArtistName}
-                                    row={{
-                                        album: song.album,
-                                        artist: song.artist,
-                                        cover: song.cover,
-                                        deezerId: song.deezerId,
-                                        durationMs: song.durationMs,
-                                        owned: song.owned,
-                                        preview: song.preview,
-                                        songId: song.songId,
-                                        title: song.title,
-                                    }}
-                                    serverId={serverId}
-                                    state={songStates[key]}
-                                    target={target}
-                                />
-                            );
-                        })}
-                    </div>
-                ) : (
-                    <div className={styles.empty}>No top songs for this seed.</div>
-                )}
-            </section>
-
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Similar songs</span>
-                    <span className={styles.source}>
-                        fresh from neighbouring artists
-                        {similarSongsQuery.data?.via ? ` · ${similarSongsQuery.data.via}` : ''}
-                    </span>
-                </div>
-                {similarSongsQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : similarSongs.length > 0 ? (
-                    <div>
-                        {similarSongs.map((row) => {
-                            const key = `${row.artist || ''}|${row.title}`;
-                            return (
-                                <TrackRow
-                                    key={key}
-                                    onFetch={() =>
-                                        fetchSimilarSong(key, row.artist || '', row.title)
-                                    }
-                                    onOpenArtist={openArtistName}
-                                    row={row}
-                                    serverId={serverId}
-                                    state={songStates[key]}
-                                    target={target}
-                                />
-                            );
-                        })}
-                    </div>
-                ) : (
-                    <div className={styles.empty}>
-                        {similarSongsQuery.data?.error
-                            ? `Similar songs failed: ${similarSongsQuery.data.error}`
-                            : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
-                    </div>
-                )}
-            </section>
-
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Latest discoveries</span>
-                    <span className={styles.source}>
-                        newest artists · newest albums · newest tracks
-                    </span>
-                </div>
-                {latestQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : latestQuery.error ? (
-                    <div className={styles.empty}>
-                        Latest discoveries lookup failed:{' '}
-                        {latestQuery.error instanceof Error ? latestQuery.error.message : 'unknown'}
-                    </div>
-                ) : (
-                    <>
-                        {latestArtists.length > 0 ? (
-                            <>
-                                <div className={styles.info}>New artists</div>
-                                <div className={styles.grid}>
-                                    {latestArtists.map((a) => (
-                                        <div className={styles.card} key={a.mbid}>
+                                    return (
+                                        <div className={styles.card} key={row.mbid || row.name}>
                                             <div className={styles.cardImageBox}>
-                                                {a.image ? (
-                                                    <img
-                                                        alt={a.name}
-                                                        className={styles.cardImage}
-                                                        loading="lazy"
-                                                        onError={(e) => {
-                                                            (
-                                                                e.currentTarget as HTMLImageElement
-                                                            ).style.display = 'none';
-                                                        }}
-                                                        src={a.image}
-                                                    />
-                                                ) : null}
+                                                <img
+                                                    alt={row.name}
+                                                    className={styles.cardImage}
+                                                    onError={(e) => {
+                                                        (
+                                                            e.currentTarget as HTMLImageElement
+                                                        ).style.display = 'none';
+                                                    }}
+                                                    src={artistImageUrl(
+                                                        (target as BridgeTarget).baseUrl,
+                                                        row.mbid,
+                                                        row.name,
+                                                    )}
+                                                />
                                             </div>
                                             <div className={styles.cardTop}>
                                                 <button
                                                     className={`${styles.cardName} ${styles.clickable}`}
-                                                    onClick={() => openDetail(a.mbid)}
-                                                    title={`Open ${a.name} (bio, discography)`}
+                                                    onClick={() => openDiscoverArtist(row)}
+                                                    title={`Open ${row.name} (bio, discography)`}
                                                     type="button"
                                                 >
-                                                    {a.name}
+                                                    {row.name}
                                                 </button>
-                                                {a.owned ? (
-                                                    <Badge variant="default">In library</Badge>
+                                                {row.owned ? (
+                                                    <span
+                                                        title={
+                                                            row.matchedBy === 'name'
+                                                                ? 'Matched by artist name (no MusicBrainz id on the library artist)'
+                                                                : 'Matched by MusicBrainz id'
+                                                        }
+                                                    >
+                                                        <Badge variant="default">
+                                                            In library
+                                                            {row.albumCount
+                                                                ? ` (${row.albumCount})`
+                                                                : ''}
+                                                        </Badge>
+                                                    </span>
                                                 ) : null}
                                             </div>
-                                            <div className={styles.comment}>
-                                                {[a.country, ...(a.genres || [])]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </>
-                        ) : null}
-
-                        {latestAlbums.length > 0 ? (
-                            <>
-                                <div className={styles.info}>New albums</div>
-                                <div className={styles.grid}>
-                                    {latestAlbums.map((al) => (
-                                        <div className={styles.card} key={al.mbid}>
-                                            <div className={styles.cardImageBox}>
-                                                {al.cover ? (
-                                                    <img
-                                                        alt={al.title}
-                                                        className={styles.cardImage}
-                                                        loading="lazy"
-                                                        onError={(e) => {
-                                                            (
-                                                                e.currentTarget as HTMLImageElement
-                                                            ).style.display = 'none';
-                                                        }}
-                                                        src={al.cover}
-                                                    />
-                                                ) : null}
-                                            </div>
-                                            <div className={styles.cardTop}>
-                                                <button
-                                                    className={`${styles.cardName} ${styles.clickable}`}
-                                                    onClick={() =>
-                                                        navigate(
-                                                            generatePath(AppRoute.DISCOVER_ALBUM, {
-                                                                rgMbid: al.mbid,
-                                                            }),
-                                                        )
-                                                    }
-                                                    title={`Open ${al.title}`}
-                                                    type="button"
-                                                >
-                                                    {al.title}
-                                                </button>
-                                            </div>
-                                            <div className={styles.comment}>
-                                                {[al.artist, al.date].filter(Boolean).join(' · ')}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </>
-                        ) : null}
-
-                        {latestSongs.length > 0 ? (
-                            <>
-                                <div className={styles.info}>New tracks</div>
-                                <div className={styles.songList}>
-                                    {latestSongs.map((song) => (
-                                        <div
-                                            className={styles.songRowStatic}
-                                            key={`${song.artist || ''}|${song.title}`}
-                                        >
-                                            <div className={styles.songCols}>
-                                                <span className={styles.songName}>
-                                                    {song.title}
-                                                </span>
-                                                <span className={styles.songMeta}>
-                                                    {[song.artist, song.published?.slice(0, 10)]
+                                            {reasonOf(row) ? (
+                                                <div className={styles.comment}>
+                                                    {reasonOf(row)}
+                                                </div>
+                                            ) : null}
+                                            {row.tier || row.newRelease ? (
+                                                <div className={styles.comment}>
+                                                    {[
+                                                        row.tier
+                                                            ? row.tier === 'deep_cut'
+                                                                ? 'deep cut'
+                                                                : row.tier
+                                                            : '',
+                                                        row.newRelease ? 'new release' : '',
+                                                    ]
                                                         .filter(Boolean)
                                                         .join(' · ')}
-                                                </span>
-                                            </div>
+                                                </div>
+                                            ) : null}
+                                            {!row.owned && row.mbid ? (
+                                                <div className={styles.cardBottom}>
+                                                    <Button
+                                                        disabled={
+                                                            req?.state === 'pending' ||
+                                                            req?.state === 'done'
+                                                        }
+                                                        onClick={() => requestRow(row)}
+                                                        size="xs"
+                                                        variant="subtle"
+                                                    >
+                                                        {req?.state === 'pending'
+                                                            ? 'Requesting…'
+                                                            : req?.state === 'done'
+                                                              ? 'Done'
+                                                              : 'Request'}
+                                                    </Button>
+                                                    {req?.message ? (
+                                                        <span
+                                                            className={
+                                                                req.state === 'error'
+                                                                    ? styles.requestError
+                                                                    : styles.requestNote
+                                                            }
+                                                        >
+                                                            {req.message}
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                            ) : null}
                                         </div>
-                                    ))}
-                                </div>
-                            </>
-                        ) : null}
-                    </>
-                )}
-            </section>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className={styles.empty}>
+                                No similar artists returned for this seed.
+                            </div>
+                        )}
+                    </section>
+
+                    <section className={styles.section}>
+                        <div className={styles.sectionTitle}>
+                            <span>Top songs</span>
+                            <span className={styles.source}>
+                                via Deezer
+                                {topSongs.length > 0
+                                    ? ` · ${topSongs.filter((s) => !s.owned).length} to fetch`
+                                    : ''}
+                            </span>
+                        </div>
+                        {topSongsQuery.isLoading ? (
+                            <Spinner container size={22} />
+                        ) : topSongsQuery.error ? (
+                            <div className={styles.empty}>
+                                Top songs lookup failed:{' '}
+                                {topSongsQuery.error instanceof Error
+                                    ? topSongsQuery.error.message
+                                    : 'unknown'}
+                            </div>
+                        ) : topSongs.length > 0 ? (
+                            <div>
+                                {topSongs.map((song) => {
+                                    const key = `top|${song.artist || ''}|${song.title}`;
+
+                                    return (
+                                        <TrackRow
+                                            key={key}
+                                            onFetch={() =>
+                                                fetchSimilarSong(
+                                                    key,
+                                                    song.artist || seedName || '',
+                                                    song.title,
+                                                )
+                                            }
+                                            onOpenArtist={openArtistName}
+                                            row={{
+                                                album: song.album,
+                                                artist: song.artist,
+                                                cover: song.cover,
+                                                deezerId: song.deezerId,
+                                                durationMs: song.durationMs,
+                                                owned: song.owned,
+                                                preview: song.preview,
+                                                songId: song.songId,
+                                                title: song.title,
+                                            }}
+                                            serverId={serverId}
+                                            state={songStates[key]}
+                                            target={target}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className={styles.empty}>No top songs for this seed.</div>
+                        )}
+                    </section>
+
+                    <section className={styles.section}>
+                        <div className={styles.sectionTitle}>
+                            <span>Similar songs</span>
+                            <span className={styles.source}>
+                                fresh from neighbouring artists
+                                {similarSongsQuery.data?.via
+                                    ? ` · ${similarSongsQuery.data.via}`
+                                    : ''}
+                            </span>
+                        </div>
+                        {similarSongsQuery.isLoading ? (
+                            <Spinner container size={22} />
+                        ) : similarSongs.length > 0 ? (
+                            <div>
+                                {similarSongs.map((row) => {
+                                    const key = `${row.artist || ''}|${row.title}`;
+                                    return (
+                                        <TrackRow
+                                            key={key}
+                                            onFetch={() =>
+                                                fetchSimilarSong(key, row.artist || '', row.title)
+                                            }
+                                            onOpenArtist={openArtistName}
+                                            row={row}
+                                            serverId={serverId}
+                                            state={songStates[key]}
+                                            target={target}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className={styles.empty}>
+                                {similarSongsQuery.data?.error
+                                    ? `Similar songs failed: ${similarSongsQuery.data.error}`
+                                    : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
+                            </div>
+                        )}
+                    </section>
+                </>
+            )}
         </div>
     );
 };
