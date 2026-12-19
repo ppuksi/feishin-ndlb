@@ -271,7 +271,9 @@ export interface DiscoverAlbum {
     cover?: string;
     mbid: string;
     owned?: boolean;
+    source?: string;
     title: string;
+    type?: string;
     year?: string;
 }
 
@@ -281,11 +283,14 @@ export interface DiscoverArtistDetail {
     artistId?: null | string;
     cached?: boolean;
     discography?: DiscoverAlbum[];
+    discographyCounts?: { album?: number; ep?: number; single?: number };
     discographyError?: boolean;
     error?: string;
     generatedAt?: number;
     matchedBy?: null | 'mbid' | 'name';
     owned?: boolean;
+    /** single + ep release groups (bridge/artist v2), newest first */
+    singles?: DiscoverAlbum[];
 }
 
 /** GET /artist?mbid= — MusicBrainz/Wikipedia/Deezer detail + discography, ownership fresh. */

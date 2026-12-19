@@ -13,8 +13,8 @@ import { usePageSidebar } from '/@/renderer/store/app.store';
 import { AlbumListQuery } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
-const getPageKey = (options: { albumArtistId?: string; genreId?: string }) => {
-    if (options.albumArtistId) {
+const getPageKey = (options: { albumArtistId?: string; artistId?: string; genreId?: string }) => {
+    if (options.albumArtistId || options.artistId) {
         return ItemListKey.ALBUM_ARTIST_ALBUM;
     }
 
@@ -26,16 +26,17 @@ const getPageKey = (options: { albumArtistId?: string; genreId?: string }) => {
 };
 
 const AlbumListRoute = () => {
-    const { albumArtistId, genreId } = useParams();
-    const pageKey = getPageKey({ albumArtistId, genreId });
+    const { albumArtistId, artistId, genreId } = useParams();
+    const artistRouteId = albumArtistId || artistId;
+    const pageKey = getPageKey({ albumArtistId, artistId, genreId });
 
     const [itemCount, setItemCount] = useState<number | undefined>(undefined);
     const [isSidebarOpen, setIsSidebarOpen] = usePageSidebar(pageKey);
 
     const customFilters: Partial<AlbumListQuery> = useMemo(() => {
-        if (albumArtistId) {
+        if (artistRouteId) {
             return {
-                artistIds: [albumArtistId],
+                artistIds: [artistRouteId],
             };
         }
 
@@ -46,12 +47,12 @@ const AlbumListRoute = () => {
         }
 
         return {};
-    }, [albumArtistId, genreId]);
+    }, [artistRouteId, genreId]);
 
     const providerValue = useMemo(() => {
         return {
             customFilters,
-            id: albumArtistId ?? genreId,
+            id: artistRouteId ?? genreId,
             isSidebarOpen,
             itemCount,
             pageKey,
@@ -59,7 +60,7 @@ const AlbumListRoute = () => {
             setItemCount,
         };
     }, [
-        albumArtistId,
+        artistRouteId,
         customFilters,
         genreId,
         isSidebarOpen,
@@ -73,9 +74,9 @@ const AlbumListRoute = () => {
             <ListContext.Provider value={providerValue}>
                 <AlbumListHeader />
                 <ListWithSidebarContainer>
-                    {albumArtistId ? (
+                    {artistRouteId ? (
                         <div className={ndlbStyles.routeColumn}>
-                            <ArtistCatalogue artistId={albumArtistId} />
+                            <ArtistCatalogue artistId={artistRouteId} />
                             <div className={ndlbStyles.routeList}>
                                 <AlbumListContent />
                             </div>

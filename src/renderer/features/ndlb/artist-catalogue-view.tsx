@@ -124,6 +124,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const [songs, setSongs] = useState<Record<string, FetchProgress>>({});
     const [refreshTick, setRefreshTick] = useState(0);
     const [mixSource, setMixSource] = useState<'mixcloud' | 'youtube'>('youtube');
+    const [showAllSingles, setShowAllSingles] = useState(false);
     const [mixJobs, setMixJobs] = useState<Record<string, MixDownloadState>>({});
     const refreshOnce = useRef(false);
     const songJobs = useRef<Record<string, number>>({});
@@ -159,6 +160,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
         setAlbums({});
         setSongs({});
         setMixJobs({});
+        setShowAllSingles(false);
         songJobs.current = {};
         songBusy.current = {};
         mixBusy.current = {};
@@ -535,6 +537,11 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const discography = data?.discography ?? [];
     const ownedAlbums = discography.filter((a) => a.owned);
     const missingAlbums = discography.filter((a) => !a.owned);
+    const singles = data?.singles ?? [];
+    const singlesShown = showAllSingles ? singles : singles.slice(0, 12);
+    const sidEps = singles.filter((x) => (x.type || '').toLowerCase() === 'ep').length;
+    const sidSingles = singles.length - sidEps;
+    const singlesOwned = singles.filter((x) => x.owned).length;
     const discographySource = (data as { discographySource?: string } | undefined)
         ?.discographySource;
     const sourceLabel =
@@ -934,6 +941,94 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     )}
                 </section>
             </div>
+
+            {singles.length > 0 ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Singles &amp; EPs</span>
+                        <span className={styles.source}>
+                            {sidSingles} singles · {sidEps} EPs · {singlesOwned} in your library
+                        </span>
+                        {singles.length > 12 ? (
+                            <div className={styles.mixActions}>
+                                <Button
+                                    onClick={() => setShowAllSingles((v) => !v)}
+                                    size="xs"
+                                    variant="subtle"
+                                >
+                                    {showAllSingles ? 'Show less' : `Show all (${singles.length})`}
+                                </Button>
+                            </div>
+                        ) : null}
+                    </div>
+                    <div className={styles.songList}>
+                        {singlesShown.map((single) => {
+                            const rowKey = single.mbid || `${single.title}-${single.year ?? ''}`;
+                            const state = albums[single.mbid];
+                            const open =
+                                single.owned && single.albumId
+                                    ? () => openLibraryAlbum(single.albumId as string)
+                                    : () => openAlbumPage(single.mbid);
+                            const isEp = (single.type || '').toLowerCase() === 'ep';
+
+                            return (
+                                <div className={styles.songRowStatic} key={rowKey}>
+                                    <div className={styles.songCols}>
+                                        <button
+                                            className={`${styles.songName} ${styles.textLink}`}
+                                            onClick={open}
+                                            title={`Open ${single.title}`}
+                                            type="button"
+                                        >
+                                            {single.title}
+                                        </button>
+                                        <span className={styles.songMeta}>
+                                            {[single.year, isEp ? 'EP' : 'Single']
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                    </div>
+                                    {single.owned ? (
+                                        <Badge variant="default">In library</Badge>
+                                    ) : (
+                                        <>
+                                            <Button
+                                                disabled={
+                                                    !single.mbid ||
+                                                    state?.state === 'pending' ||
+                                                    state?.state === 'done'
+                                                }
+                                                onClick={() => requestOne(single)}
+                                                size="xs"
+                                                variant="subtle"
+                                            >
+                                                {state?.state === 'pending'
+                                                    ? 'Requesting…'
+                                                    : state?.state === 'done'
+                                                      ? 'Requested'
+                                                      : single.mbid
+                                                        ? 'Request'
+                                                        : 'No MusicBrainz id'}
+                                            </Button>
+                                            {state?.message ? (
+                                                <span
+                                                    className={
+                                                        state.state === 'error'
+                                                            ? styles.requestError
+                                                            : styles.requestNote
+                                                    }
+                                                >
+                                                    {state.message}
+                                                </span>
+                                            ) : null}
+                                        </>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            ) : null}
 
             <section className={`${styles.section} ${styles.mixSection}`}>
                 <div className={styles.sectionTitle}>
