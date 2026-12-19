@@ -654,3 +654,202 @@ button.albumCoverBox:not(:disabled) {
     font-size: 0.72rem;
     opacity: 0.65;
 }
+
+/* --- v10: clickable text, artist name resolution, tag page, DJ sets ------------------------- */
+
+.text-link,
+.textLink {
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.text-link:hover,
+.textLink:hover {
+    color: var(--theme-colors-primary);
+    text-decoration: underline;
+}
+
+.meta-link,
+.metaLink {
+    opacity: 1;
+}
+
+.tag-button,
+.tagButton {
+    padding: 2px 8px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+
+.tag-button:hover,
+.tagButton:hover {
+    border-color: var(--theme-colors-primary);
+    color: var(--theme-colors-primary);
+}
+
+/* DJ sets: library sets (Navidrome albums with a DJ-mix genre) + live mixlane search */
+.mix-section,
+.mixSection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
+    margin-top: var(--theme-spacing-lg);
+}
+
+.mix-actions,
+.mixActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.mix-list,
+.mixList {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mix-row,
+.mixRow {
+    display: flex;
+    align-items: center;
+    gap: var(--theme-spacing-sm);
+    padding: 6px 8px;
+    border-radius: var(--theme-radius-md);
+    color: inherit;
+    text-decoration: none;
+}
+
+.mix-row:hover,
+.mixRow:hover {
+    background: var(--theme-colors-border);
+}
+
+.mix-row-thumb,
+.mixRowThumb {
+    width: 84px;
+    height: 48px;
+    flex: 0 0 auto;
+    border-radius: 4px;
+    object-fit: cover;
+}
+
+.mix-row-cols,
+.mixRowCols {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.mix-row-title,
+.mixRowTitle {
+    overflow: hidden;
+    font-size: 0.84rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.mix-row-meta,
+.mixRowMeta {
+    overflow: hidden;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.65;
+}
+
+.mix-row-slot,
+.mixRowSlot {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 110px;
+}
+
+.candidate-note,
+.candidateNote {
+    font-size: 0.75rem;
+    opacity: 0.7;
+}
+
+.search-discover-body,
+.searchDiscoverBody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
+    max-height: 38vh;
+    overflow-y: auto;
+}
+
+.search-discover,
+.searchDiscover {
+    flex: 0 0 auto;
+    padding: 0 var(--theme-spacing-md) var(--theme-spacing-sm);
+    border-bottom: 1px solid var(--theme-colors-border);
+    margin-bottom: var(--theme-spacing-xs);
+}
+
+
+.artist-lookup,
+.artistLookup {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+}
+
+.artist-lookup-list,
+.artistLookupList {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: var(--theme-spacing-xs);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    padding: var(--theme-spacing-xs);
+    max-width: 520px;
+}
+
+.lookup-row,
+.lookupRow {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: baseline;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.lookup-row:hover,
+.lookupRow:hover {
+    background: var(--theme-colors-border);
+}
+
+.lookup-meta,
+.lookupMeta {
+    font-size: 0.72rem;
+    opacity: 0.65;
+}

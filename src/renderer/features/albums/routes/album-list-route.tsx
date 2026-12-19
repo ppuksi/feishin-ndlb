@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 
 import ndlbStyles from '/@/renderer/features/ndlb/ndlb.module.css';
-import { MissingAlbumsSection } from '/@/renderer/features/ndlb/missing-albums-section';
+import { ArtistCatalogue } from '/@/renderer/features/ndlb/artist-catalogue';
 import { ListContext } from '/@/renderer/context/list-context';
 import { AlbumListContent } from '/@/renderer/features/albums/components/album-list-content';
 import { AlbumListHeader } from '/@/renderer/features/albums/components/album-list-header';
@@ -75,7 +75,7 @@ const AlbumListRoute = () => {
                 <ListWithSidebarContainer>
                     {albumArtistId ? (
                         <div className={ndlbStyles.routeColumn}>
-                            <MissingAlbumsSection artistId={albumArtistId} variant="strip" />
+                            <ArtistCatalogue artistId={albumArtistId} />
                             <div className={ndlbStyles.routeList}>
                                 <AlbumListContent />
                             </div>

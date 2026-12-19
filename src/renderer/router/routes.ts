@@ -4,6 +4,8 @@ export enum AppRoute {
     DISCOVER_ALBUM = '/discover/album/:rgMbid',
     DISCOVER_CHARTS = '/discover/charts',
     DISCOVER_ARTIST = '/discover/artist/:mbid',
+    DISCOVER_ARTIST_NAME = '/discover/artist-name',
+    DISCOVER_TAG = '/discover/tag',
     EXPLORE = '/explore',
     FAKE_LIBRARY_ALBUM_DETAILS = '/library/albums/dummy/:albumId',
     FAVORITES = '/favorites',

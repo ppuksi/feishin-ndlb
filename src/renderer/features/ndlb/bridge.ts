@@ -882,3 +882,283 @@ export const fetchTrackJob = async (
 
     return data ?? {};
 };
+
+/* --- Discover v10 lookups: name -> artist, library mixes, mix download, track search --------- */
+
+export interface ArtistCandidate {
+    albumsInCommon?: number;
+    area?: string;
+    country?: string;
+    disambiguation?: string;
+    mbid: string;
+    name: string;
+    score: number;
+    type?: string;
+}
+
+export interface ArtistSearchResponse {
+    artists?: ArtistCandidate[];
+    cached?: boolean;
+    error?: string;
+    query?: string;
+}
+
+/** GET /search?q= — MusicBrainz artist search (name -> mbid candidates). */
+export const searchArtists = async (
+    target: BridgeTarget,
+    q: string,
+    limit = 5,
+    opts?: { signal?: AbortSignal },
+): Promise<ArtistSearchResponse> => {
+    const params = new URLSearchParams({ limit: String(limit), q });
+
+    const res = await fetch(`${target.baseUrl}/search?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as ArtistSearchResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface LibraryMix {
+    albumId?: string;
+    cover?: string;
+    durationSec?: number;
+    name?: string;
+    songCount?: number;
+    year?: number | string;
+}
+
+export interface LibraryMixesResponse {
+    artist?: string;
+    count?: number;
+    error?: string;
+    items?: LibraryMix[];
+}
+
+/** GET /lib-mixes?artist= — DJ sets already in the Navidrome library under this artist. */
+export const fetchLibraryMixes = async (
+    target: BridgeTarget,
+    artist: string,
+    limit = 10,
+    opts?: { signal?: AbortSignal },
+): Promise<LibraryMixesResponse> => {
+    const params = new URLSearchParams({ artist, limit: String(limit) });
+
+    const res = await fetch(`${target.baseUrl}/lib-mixes?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as LibraryMixesResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface MixJob {
+    error?: string;
+    id?: string;
+    path?: string;
+    status?: 'done' | 'error' | 'running' | 'unknown';
+    tag?: unknown;
+}
+
+/** POST /mix-fetch {id} — download one YouTube mix into the Navidrome mixes folder. */
+export const requestMixDownload = async (
+    target: BridgeTarget,
+    id: string,
+    opts?: { artist?: string; timeoutMs?: number },
+): Promise<MixJob> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 30000);
+    let res: Response;
+    let data: null | (MixJob & { error?: string });
+
+    try {
+        res = await fetch(`${target.baseUrl}/mix-fetch`, {
+            body: JSON.stringify({ artist: opts?.artist || '', id }),
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders(target),
+            },
+            method: 'POST',
+            signal: controller.signal,
+        });
+        data = (await res.json().catch(() => null)) as null | (MixJob & { error?: string });
+    } catch (err) {
+        throw new Error(
+            err instanceof Error && err.name === 'AbortError'
+                ? 'bridge request timed out'
+                : 'bridge unreachable',
+        );
+    } finally {
+        window.clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+/** GET /mix-job?id= — state of a mix download (running | done | error). */
+export const fetchMixJob = async (target: BridgeTarget, id: string): Promise<MixJob> => {
+    const params = new URLSearchParams({ id });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 20000);
+    let res: Response;
+
+    try {
+        res = await fetch(`${target.baseUrl}/mix-job?${params.toString()}`, {
+            headers: authHeaders(target),
+            signal: controller.signal,
+        });
+    } finally {
+        window.clearTimeout(timer);
+    }
+
+    const data = (await res.json().catch(() => null)) as MixJob | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface DiscoverSearchTrack {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    deezerId?: string;
+    durationMs?: number;
+    owned?: boolean;
+    preview?: string;
+    songId?: string;
+    source?: string;
+    title: string;
+}
+
+export interface TrackSearchResponse {
+    count?: number;
+    error?: string;
+    items?: DiscoverSearchTrack[];
+    query?: string;
+}
+
+/** GET /search-tracks?q= — Deezer track search with ownership flags (title search). */
+export const searchTracks = async (
+    target: BridgeTarget,
+    q: string,
+    limit = 30,
+    opts?: { signal?: AbortSignal },
+): Promise<TrackSearchResponse> => {
+    const params = new URLSearchParams({ limit: String(limit), q });
+
+    const res = await fetch(`${target.baseUrl}/search-tracks?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as TrackSearchResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface DiscoverArtistByIdDetail extends DiscoverArtistDetail {
+    candidates?: ArtistCandidate[];
+    libraryId?: string;
+    libraryName?: string;
+    resolved?: boolean;
+    resolvedBy?: string;
+}
+
+/** GET /artist?id=<navidrome artist id> — library artist resolved to a MusicBrainz artist. */
+export const fetchArtistById = async (
+    target: BridgeTarget,
+    artistId: string,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<DiscoverArtistByIdDetail> => {
+    const params = new URLSearchParams({ id: artistId });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/artist?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as DiscoverArtistByIdDetail | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? { artist: { mbid: '', name: '' } };
+};
+
+export interface GenreRow {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    deezerId?: string;
+    mbid?: string;
+    owned?: boolean;
+    preview?: string;
+    title?: string;
+}
+
+export interface GenreArtist {
+    area?: string;
+    country?: string;
+    disambiguation?: string;
+    mbid: string;
+    name: string;
+    score?: number;
+    tags?: string[];
+    type?: string;
+}
+
+export interface GenreResponse {
+    artists?: GenreArtist[];
+    count?: number;
+    error?: string;
+    rows?: GenreRow[];
+    source?: string;
+    tag?: string;
+}
+
+/** GET /genre?tag= — genre dive: artists (and rows) for a MusicBrainz tag. */
+export const fetchGenre = async (
+    target: BridgeTarget,
+    tag: string,
+    limit = 30,
+    opts?: { signal?: AbortSignal },
+): Promise<GenreResponse> => {
+    const params = new URLSearchParams({ limit: String(limit), tag });
+
+    const res = await fetch(`${target.baseUrl}/genre?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as GenreResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};

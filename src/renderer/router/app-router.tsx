@@ -52,6 +52,12 @@ const DiscoverAlbumRoute = lazy(() => import('/@/renderer/features/ndlb/discover
 
 const DiscoverChartsRoute = lazy(() => import('/@/renderer/features/ndlb/charts-page'));
 
+const DiscoverArtistNameRoute = lazy(
+    () => import('/@/renderer/features/ndlb/discover-artist-resolver'),
+);
+
+const DiscoverTagRoute = lazy(() => import('/@/renderer/features/ndlb/discover-tag-page'));
+
 const ArtistListRoute = lazy(() => import('/@/renderer/features/artists/routes/artist-list-route'));
 
 const AlbumArtistListRoute = lazy(
@@ -241,6 +247,14 @@ export const AppRouter = () => {
                                         <Route
                                             element={<DiscoverArtistRoute />}
                                             path={AppRoute.DISCOVER_ARTIST}
+                                        />
+                                        <Route
+                                            element={<DiscoverArtistNameRoute />}
+                                            path={AppRoute.DISCOVER_ARTIST_NAME}
+                                        />
+                                        <Route
+                                            element={<DiscoverTagRoute />}
+                                            path={AppRoute.DISCOVER_TAG}
                                         />
                                         <Route
                                             element={<DiscoverAlbumRoute />}

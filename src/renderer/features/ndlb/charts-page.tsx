@@ -13,6 +13,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
@@ -29,6 +30,7 @@ import {
 } from '/@/renderer/features/ndlb/bridge';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
@@ -111,6 +113,31 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
 
 const ALL_GENRES: GenreDef[] = GENRE_GROUPS.flatMap((g) => g.items);
 
+/**
+ * Remixes only exist where music gets remixed: the global chart, the electronic genres and the
+ * Beatport/Traxsource lanes. A rock, pop or rap chart has no remixes to look for, so the button
+ * stays hidden there (owner, 2026-12-19).
+ */
+const REMIX_GENRES = new Set<string>([
+    MOVER_GENRE, // New & Rising = Beatport Top 100 diff (electronic)
+    'all', // Global Top
+    'dance',
+    'electro',
+    'hardstyle',
+    'trance',
+    'techno',
+    'tech-house',
+    'house',
+    'drum-and-bass',
+    'dubstep',
+    'hardcore',
+    'traxsource-top',
+    'traxsource-preorders',
+]);
+
+const showsRemixes = (genre: string): boolean =>
+    REMIX_GENRES.has(genre) || genre.startsWith('beatport-');
+
 const formatDur = (sec?: number): string => {
     if (!sec || sec <= 0) {
         return '';
@@ -125,6 +152,7 @@ const formatDur = (sec?: number): string => {
 const DiscoverChartsPage = () => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
+    const navigate = useNavigate();
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [genre, setGenre] = useState('all');
@@ -262,6 +290,19 @@ const DiscoverChartsPage = () => {
         [target],
     );
 
+    const openArtist = useCallback(
+        (artist?: string) => {
+            const name = (artist || '').trim();
+            if (!name) {
+                return;
+            }
+            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
+        },
+        [navigate],
+    );
+
+    const remixesAllowed = showsRemixes(genre);
+
     if (server?.type !== ServerType.NAVIDROME) {
         return (
             <div className={styles.page}>
@@ -292,6 +333,7 @@ const DiscoverChartsPage = () => {
     const items = charts?.items ?? [];
     const mixes = mixesQuery.data?.items ?? [];
 
+
     const renderRow = (
         key: string,
         row: { album?: string; artist?: string; cover?: string; deezerId?: string; owned?: boolean; preview?: string; rank?: number; songId?: string; title: string },
@@ -315,11 +357,31 @@ const DiscoverChartsPage = () => {
                     />
                 ) : null}
                 <div className={styles.chartCols}>
-                    <span className={styles.chartTitle} title={row.title}>
+                    <button
+                        className={`${styles.chartTitle} ${styles.textLink}`}
+                        onClick={() => openArtist(row.artist)}
+                        title={
+                            row.artist
+                                ? `Open ${row.artist}: albums, top songs, remixes and DJ sets`
+                                : row.title
+                        }
+                        type="button"
+                    >
                         {row.title}
-                    </span>
+                    </button>
                     <span className={styles.chartMeta}>
-                        {[row.artist, row.album].filter(Boolean).join(' · ')}
+                        {row.artist ? (
+                            <button
+                                className={`${styles.textLink} ${styles.metaLink}`}
+                                onClick={() => openArtist(row.artist)}
+                                title={`Open ${row.artist}`}
+                                type="button"
+                            >
+                                {row.artist}
+                            </button>
+                        ) : null}
+                        {row.artist && row.album ? ' · ' : ''}
+                        {row.album || ''}
                     </span>
                 </div>
                 <PreviewButton
@@ -492,7 +554,7 @@ const DiscoverChartsPage = () => {
                                 <div key={key}>
                                     <div className={styles.chartRowWrap}>
                                         {renderRow(`c:${key}`, item)}
-                                        {charts?.source === 'beatport-releases' ? null : (
+                                        {charts?.source === 'beatport-releases' || !remixesAllowed ? null : (
                                             <Button
                                                 onClick={() => setExpanded(open ? null : key)}
                                                 size="xs"

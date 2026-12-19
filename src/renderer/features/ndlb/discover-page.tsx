@@ -14,7 +14,7 @@
  * picks a random owned artist. "Shuffle" asks for a new random seed.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -26,6 +26,7 @@ import {
     fetchDiscover,
     loadBridgeTarget,
     requestArtist,
+    searchArtists,
 } from '/@/renderer/features/ndlb/bridge';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -34,6 +35,7 @@ import { useCurrentServer, usePlayerSong, usePlayerStore } from '/@/renderer/sto
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
+import { TextInput } from '/@/shared/components/text-input/text-input';
 import { ServerType, type Song } from '/@/shared/types/domain-types';
 
 type RequestState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
@@ -50,6 +52,9 @@ const DiscoverPage = () => {
     // explicit: an artist id chosen for this seed, or undefined for "bridge picks a random one"
     const [explicit, setExplicit] = useState<{ id?: string; nonce: number } | null>(null);
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
+    const [artistTerm, setArtistTerm] = useState('');
+    const deferredTerm = useDeferredValue(artistTerm);
+    const term = deferredTerm.trim();
 
     useEffect(() => {
         let cancelled = false;
@@ -79,6 +84,16 @@ const DiscoverPage = () => {
         queryKey: ['ndlb', 'discover', target?.baseUrl, requestedSeed ?? 'random', nonce],
         retry: 1,
         staleTime: 60000,
+    });
+
+    // Find an artist by name: lands on the Discover artist page (albums, top songs, remixes, DJ
+    // sets). Works for artists the library does not hold at all.
+    const artistLookupQuery = useQuery({
+        enabled: !!target && term.length >= 2 && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) => searchArtists(target as BridgeTarget, term, 6, { signal }),
+        queryKey: ['ndlb', 'discover-artist-lookup', target?.baseUrl, term],
+        retry: 0,
+        staleTime: 10 * 60 * 1000,
     });
 
     const seedId = discoverQuery.data?.artist?.id || requestedSeed;
@@ -241,6 +256,45 @@ const DiscoverPage = () => {
                     </Button>
                 </div>
             </div>
+
+            <div className={styles.artistLookup}>
+                <TextInput
+                    miw={280}
+                    onChange={(e) => setArtistTerm(e.currentTarget.value)}
+                    placeholder="Find an artist: albums, top songs, remixes, DJ sets"
+                    size="sm"
+                    value={artistTerm}
+                />
+            </div>
+
+            {term.length >= 2 ? (
+                <div className={styles.artistLookupList}>
+                    {artistLookupQuery.isLoading ? (
+                        <span className={styles.source}>Searching MusicBrainz...</span>
+                    ) : (artistLookupQuery.data?.artists ?? []).length === 0 ? (
+                        <span className={styles.source}>No artist found for {term}.</span>
+                    ) : (
+                        (artistLookupQuery.data?.artists ?? []).map((c) => (
+                            <button
+                                className={styles.lookupRow}
+                                key={c.mbid}
+                                onClick={() => {
+                                    setArtistTerm('');
+                                    openDetail(c.mbid);
+                                }}
+                                type="button"
+                            >
+                                <span className={styles.songName}>{c.name}</span>
+                                <span className={styles.lookupMeta}>
+                                    {[c.disambiguation, c.type, c.country]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                </span>
+                            </button>
+                        ))
+                    )}
+                </div>
+            ) : null}
 
             {infoText ? <div className={styles.info}>{infoText}</div> : null}
 

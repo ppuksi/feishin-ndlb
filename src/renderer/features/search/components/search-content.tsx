@@ -5,6 +5,7 @@ import {
     AlbumListView,
     OverrideAlbumListQuery,
 } from '/@/renderer/features/albums/components/album-list-content';
+import { DiscoverSearchSection } from '/@/renderer/features/ndlb/discover-search-section';
 import {
     AlbumArtistListView,
     OverrideAlbumArtistListQuery,
@@ -64,22 +65,26 @@ const AlbumSearch = () => {
 const SongSearch = () => {
     const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.SONG);
     const [searchParams] = useSearchParams();
+    const query = searchParams.get('query') || '';
 
     const songQuery: OverrideSongListQuery = {
-        searchTerm: searchParams.get('query') || '',
+        searchTerm: query,
         sortBy: SongListSort.NAME,
         sortOrder: SortOrder.ASC,
     };
 
     return (
-        <SongListView
-            display={display}
-            grid={grid}
-            itemsPerPage={itemsPerPage}
-            overrideQuery={songQuery}
-            pagination={pagination}
-            table={table}
-        />
+        <>
+            <DiscoverSearchSection query={query} />
+            <SongListView
+                display={display}
+                grid={grid}
+                itemsPerPage={itemsPerPage}
+                overrideQuery={songQuery}
+                pagination={pagination}
+                table={table}
+            />
+        </>
     );
 };
 
