@@ -506,6 +506,130 @@ button.albumCoverBox:not(:disabled) {
     opacity: 0.7;
 }
 
+/* Golden R button (remixes trigger / fetch) + the Remix window that pops over the page. */
+.r-button,
+.rButton {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #d99a1e;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #f6d365 0%, #d99a1e 100%);
+    color: #241a00;
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.r-button:hover,
+.rButton:hover {
+    filter: brightness(1.08);
+}
+
+.remix-overlay,
+.remixOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 400;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 10vh;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.remix-window,
+.remixWindow {
+    display: flex;
+    flex-direction: column;
+    width: min(620px, 92vw);
+    max-height: 70vh;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-background, var(--theme-colors-background-surface));
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.remix-header,
+.remixHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.remix-header-text,
+.remixHeaderText {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.remix-header-title,
+.remixHeaderTitle {
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.remix-header-sub,
+.remixHeaderSub {
+    overflow: hidden;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.65;
+}
+
+.remix-close,
+.remixClose {
+    padding: 2px 8px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.remix-body,
+.remixBody {
+    overflow-y: auto;
+    padding: 8px 14px 14px;
+}
+
+.remix-rows,
+.remixRows {
+    display: flex;
+    flex-direction: column;
+}
+
+.remix-dialog-row,
+.remixDialogRow {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+/* A row rendered as a button (unresolved-credit library albums): no default button chrome. */
+.plain-row,
+.plainRow {
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
 .genre-rows,
 .genreRows {
     display: flex;

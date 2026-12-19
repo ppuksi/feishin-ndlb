@@ -47,7 +47,12 @@ export function SearchAlbumArtistsSection({
             }),
         );
 
-    const artists = data?.pages.flatMap((p) => p.albumArtists) ?? [];
+    // Artists that actually hold albums first (the 15-album artist is not listed behind a
+    // 0-album track credit just because Navidrome's search matched it earlier), then by name.
+    const artists = [...(data?.pages.flatMap((p) => p.albumArtists) ?? [])].sort(
+        (a, b) =>
+            (b.albumCount ?? 0) - (a.albumCount ?? 0) || (a.name || '').localeCompare(b.name || ''),
+    );
     const showSection = isHome;
     const numberOfResults = hasNextPage ? `${artists.length}+` : artists.length;
 

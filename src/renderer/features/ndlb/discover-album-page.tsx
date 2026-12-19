@@ -22,6 +22,11 @@ import {
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import {
+    RemixRButton,
+    type RemixTarget,
+    RemixWindow,
+} from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
@@ -62,6 +67,7 @@ const DiscoverAlbumPage = () => {
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [request, setRequest] = useState<RowState>({ state: 'idle' });
     const [tracks, setTracks] = useState<Record<string, FetchProgress>>({});
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const [refreshTick, setRefreshTick] = useState(0);
     const refreshOnce = useRef(false);
     const trackJobs = useRef<Record<string, number>>({});
@@ -389,6 +395,15 @@ const DiscoverAlbumPage = () => {
                                             {formatMs(track.lengthMs)}
                                         </span>
                                     </div>
+                                    <RemixRButton
+                                        onOpen={() =>
+                                            setRemixTarget({
+                                                artist: artistName,
+                                                title: track.title,
+                                            })
+                                        }
+                                        title={track.title}
+                                    />
                                     {track.owned ? (
                                         <Badge variant="default">In library</Badge>
                                     ) : (
@@ -485,6 +500,13 @@ const DiscoverAlbumPage = () => {
                         })}
                     </div>
                 </section>
+            ) : null}
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
             ) : null}
         </div>
     );

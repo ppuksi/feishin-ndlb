@@ -24,6 +24,7 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
+import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
 import { MissingAlbumsSection } from '/@/renderer/features/ndlb/missing-albums-section';
 import { TrackRequestForm } from '/@/renderer/features/ndlb/track-request-form';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -100,12 +101,14 @@ import { ItemListKey, ListDisplayType, Play } from '/@/shared/types/types';
 interface AlbumArtistActionButtonsProps {
     artistDiscographyLink: string;
     artistSongsLink: string;
+    discoverLink?: string;
     onArtistRadio?: () => void;
 }
 
 const AlbumArtistActionButtons = ({
     artistDiscographyLink,
     artistSongsLink,
+    discoverLink,
     onArtistRadio,
 }: AlbumArtistActionButtonsProps) => {
     const { t } = useTranslation();
@@ -132,6 +135,17 @@ const AlbumArtistActionButtons = ({
                 >
                     {String(t('page.albumArtistDetail.viewAllTracks')).toUpperCase()}
                 </Button>
+                {discoverLink ? (
+                    <Button
+                        component={Link}
+                        p={0}
+                        size="compact-md"
+                        to={discoverLink}
+                        variant="transparent"
+                    >
+                        DISCOVER
+                    </Button>
+                ) : null}
                 {onArtistRadio && (
                     <Button
                         disabled={isPlayerFetching}
@@ -1206,6 +1220,18 @@ export const AlbumArtistDetailContent = ({
         [routeId, detailQuery.data?.name],
     );
 
+    const detailArtistName = detailQuery.data?.name;
+
+    const discoverLink = useMemo(
+        () =>
+            detailArtistName
+                ? `${AppRoute.DISCOVER_ARTIST_NAME}?${createSearchParams({
+                      name: detailArtistName,
+                  })}`
+                : '',
+        [detailArtistName],
+    );
+
     const mbzId = detailQuery.data?.mbz;
 
     const handleArtistRadio = useCallback(async () => {
@@ -1241,6 +1267,7 @@ export const AlbumArtistDetailContent = ({
                 <AlbumArtistActionButtons
                     artistDiscographyLink={artistDiscographyLink}
                     artistSongsLink={artistSongsLink}
+                    discoverLink={discoverLink}
                     onArtistRadio={handleArtistRadio}
                 />
                 <Grid gap="2xl">
@@ -1296,6 +1323,9 @@ export const AlbumArtistDetailContent = ({
                             routeId={routeId}
                         />
                     )}
+                    <Grid.Col order={99} span={12}>
+                        <DjSetsSection artistName={detailQuery.data?.name || ''} />
+                    </Grid.Col>
                 </Grid>
             </div>
         </div>

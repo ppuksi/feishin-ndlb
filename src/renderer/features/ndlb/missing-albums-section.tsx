@@ -12,13 +12,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './ndlb.module.css';
 
 import {
+    type BridgeTarget,
     coverArtUrl,
     fetchMissing,
     invalidateMissingCache,
     loadBridgeTarget,
     type MissingAlbum,
     type MissingResponse,
-    type BridgeTarget,
+    peekMissing,
     requestDiscography,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
@@ -27,12 +28,12 @@ import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
 import { Stack } from '/@/shared/components/stack/stack';
-import { Text } from '/@/shared/components/text/text';
 import { TextTitle } from '/@/shared/components/text-title/text-title';
+import { Text } from '/@/shared/components/text/text';
 import { ServerType } from '/@/shared/types/domain-types';
 
-type RequestState = 'error' | 'idle' | 'pending' | 'requested';
 type BulkState = 'done' | 'error' | 'idle' | 'pending';
+type RequestState = 'error' | 'idle' | 'pending' | 'requested';
 
 // /missing takes ~8 s on the bridge (Discogs lookups); a hung bridge must not spin forever.
 const FETCH_TIMEOUT_MS = 120000;
@@ -109,9 +110,16 @@ export const MissingAlbumsSection = ({
 
         // React Router reuses this component when only the artist param changes, so the previous
         // artist's data must be dropped BEFORE the new fetch starts (otherwise A's tiles render on
-        // B's page for the whole fetch window).
-        setData(null);
-        setStates({});
+        // B's page for the whole fetch window). But a revisit the bridge has already answered
+        // (client cache, 5 min) paints straight away: no "Checking the library..." flash, no
+        // pointless round trip on every visit.
+        const cached = peekMissing(target, artistId);
+        if (cached) {
+            setData(cached);
+        } else {
+            setData(null);
+            setStates({});
+        }
         setFailed(false);
 
         fetchMissing(target, artistId, controller.signal, { forceRefresh: reload > 0 })
@@ -210,7 +218,9 @@ export const MissingAlbumsSection = ({
             return false;
         }
 
-        const state = (album.mbid ? states[album.mbid] : undefined) ?? (album.requested ? 'requested' : 'idle');
+        const state =
+            (album.mbid ? states[album.mbid] : undefined) ??
+            (album.requested ? 'requested' : 'idle');
 
         return state === 'idle' || state === 'error';
     }).length;
@@ -285,63 +295,63 @@ export const MissingAlbumsSection = ({
                 <Stack gap="xs">
                     <div className={styles.grid}>
                         {missing.map((album) => {
-                        const key = album.mbid || `${album.title}-${album.year ?? ''}`;
-                        const state: RequestState =
-                            states[album.mbid ?? ''] ??
-                            (album.requested ? 'requested' : 'idle');
-                        const cover = coverArtUrl(album);
-                        const requestable = Boolean(album.mbid) && album.requestable !== false;
+                            const key = album.mbid || `${album.title}-${album.year ?? ''}`;
+                            const state: RequestState =
+                                states[album.mbid ?? ''] ??
+                                (album.requested ? 'requested' : 'idle');
+                            const cover = coverArtUrl(album);
+                            const requestable = Boolean(album.mbid) && album.requestable !== false;
 
-                        return (
-                            <div className={styles.tile} key={key}>
-                                <div className={styles.coverBox}>
-                                    {cover ? (
-                                        <img
-                                            alt=""
-                                            className={styles.cover}
-                                            loading="lazy"
-                                            src={cover}
-                                        />
-                                    ) : (
-                                        <div className={styles.coverFallback} />
-                                    )}
-                                    <span className={styles.notOwned}>Not in library</span>
-                                </div>
-                                <Text className={styles.title} fw={600} size="xs">
-                                    {album.title}
-                                </Text>
-                                <Text className={styles.meta} isMuted size="xs">
-                                    {[album.year, album.type || 'Album']
-                                        .filter(Boolean)
-                                        .join(' ')}
-                                </Text>
-                                {requestable ? (
-                                    <div className={styles.action}>
-                                        <Button
-                                            disabled={
-                                                state === 'pending' || state === 'requested'
-                                            }
-                                            onClick={() => handleRequest(album)}
-                                            size="xs"
-                                            variant="subtle"
-                                            w="100%"
-                                        >
-                                            {state === 'requested'
-                                                ? 'Requested'
-                                                : state === 'pending'
-                                                  ? 'Requesting...'
-                                                  : state === 'error'
-                                                    ? 'Retry request'
-                                                    : 'Request'}
-                                        </Button>
+                            return (
+                                <div className={styles.tile} key={key}>
+                                    <div className={styles.coverBox}>
+                                        {cover ? (
+                                            <img
+                                                alt=""
+                                                className={styles.cover}
+                                                loading="lazy"
+                                                src={cover}
+                                            />
+                                        ) : (
+                                            <div className={styles.coverFallback} />
+                                        )}
+                                        <span className={styles.notOwned}>Not in library</span>
                                     </div>
-                                ) : (
-                                    <Text isMuted size="xs">
-                                        {album.mbid ? 'not requestable' : 'no MusicBrainz id'}
+                                    <Text className={styles.title} fw={600} size="xs">
+                                        {album.title}
                                     </Text>
-                                )}
-                            </div>
-                        );
+                                    <Text className={styles.meta} isMuted size="xs">
+                                        {[album.year, album.type || 'Album']
+                                            .filter(Boolean)
+                                            .join(' ')}
+                                    </Text>
+                                    {requestable ? (
+                                        <div className={styles.action}>
+                                            <Button
+                                                disabled={
+                                                    state === 'pending' || state === 'requested'
+                                                }
+                                                onClick={() => handleRequest(album)}
+                                                size="xs"
+                                                variant="subtle"
+                                                w="100%"
+                                            >
+                                                {state === 'requested'
+                                                    ? 'Requested'
+                                                    : state === 'pending'
+                                                      ? 'Requesting...'
+                                                      : state === 'error'
+                                                        ? 'Retry request'
+                                                        : 'Request'}
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        <Text isMuted size="xs">
+                                            {album.mbid ? 'not requestable' : 'no MusicBrainz id'}
+                                        </Text>
+                                    )}
+                                </div>
+                            );
                         })}
                     </div>
                 </Stack>

@@ -8,6 +8,20 @@
  */
 import { type MixItem } from '/@/renderer/features/ndlb/bridge';
 
+/** 1:23:45 / 4:05 duration label for a mix row. */
+export const formatDur = (sec?: number): string => {
+    if (!sec || sec <= 0) {
+        return '';
+    }
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = Math.floor(sec % 60);
+
+    return h > 0
+        ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+        : `${m}:${String(s).padStart(2, '0')}`;
+};
+
 export type MixSort = 'newest' | 'plays' | 'top';
 
 /** Raw date token for a mix: `created` (Mixcloud) or `uploadDate` (mixlane). */

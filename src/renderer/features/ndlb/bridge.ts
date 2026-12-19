@@ -142,6 +142,17 @@ export const invalidateMissingCache = (target: BridgeTarget, artistId: string): 
     missingCache.delete(`${target.baseUrl}|${artistId}`);
 };
 
+/**
+ * Synchronous cache read (no fetch): the Missing albums block calls this on mount so
+ * revisiting an artist paints the list straight away instead of flashing "Checking the
+ * library..." and refetching what the bridge has already answered.
+ */
+export const peekMissing = (target: BridgeTarget, artistId: string): MissingResponse | null => {
+    const hit = missingCache.get(`${target.baseUrl}|${artistId}`);
+
+    return hit && Date.now() - hit.at < MISSING_CACHE_TTL_MS ? hit.data : null;
+};
+
 export const requestMissingAlbum = async (
     target: BridgeTarget,
     mbid: string,

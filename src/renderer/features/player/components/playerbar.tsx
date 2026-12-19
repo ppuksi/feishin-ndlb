@@ -1,8 +1,13 @@
 import clsx from 'clsx';
-import { lazy, MouseEvent, Suspense } from 'react';
+import { lazy, MouseEvent, Suspense, useState } from 'react';
 
 import styles from './playerbar.module.css';
 
+import {
+    RemixRButton,
+    type RemixTarget,
+    RemixWindow,
+} from '/@/renderer/features/ndlb/remix-window';
 import { CenterControls } from '/@/renderer/features/player/components/center-controls';
 import { LeftControls } from '/@/renderer/features/player/components/left-controls';
 import { RightControls } from '/@/renderer/features/player/components/right-controls';
@@ -14,7 +19,11 @@ const MobilePlayerbar = lazy(() =>
         default: module.MobilePlayerbar,
     })),
 );
-import { useFullScreenPlayerStore, useSetFullScreenPlayerStore } from '/@/renderer/store';
+import {
+    useFullScreenPlayerStore,
+    usePlayerSong,
+    useSetFullScreenPlayerStore,
+} from '/@/renderer/store';
 import { usePlayerbarOpenDrawer } from '/@/renderer/store';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
 
@@ -23,6 +32,8 @@ export const Playerbar = () => {
     const { expanded: isFullScreenPlayerExpanded } = useFullScreenPlayerStore();
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
     const isMobile = useIsMobile();
+    const currentSong = usePlayerSong();
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
 
     const handleToggleFullScreenPlayer = (e?: KeyboardEvent | MouseEvent<HTMLDivElement>) => {
         e?.stopPropagation();
@@ -50,9 +61,31 @@ export const Playerbar = () => {
                     <CenterControls />
                 </div>
                 <div className={styles.rightGridItem}>
-                    <RightControls />
+                    {currentSong?.name ? (
+                        <div style={{ alignItems: 'center', display: 'flex', gap: 8 }}>
+                            <RemixRButton
+                                onOpen={() =>
+                                    setRemixTarget({
+                                        artist: currentSong.artistName || '',
+                                        title: currentSong.name,
+                                    })
+                                }
+                                title={currentSong.name}
+                            />
+                            <RightControls />
+                        </div>
+                    ) : (
+                        <RightControls />
+                    )}
                 </div>
             </div>
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
+            ) : null}
         </div>
     );
 };
