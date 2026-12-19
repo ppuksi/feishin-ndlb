@@ -338,23 +338,25 @@ const DiscoverChartsPage = () => {
                     title={row.title}
                     url={row.preview}
                 />
-                {row.owned ? (
-                    <Badge variant="default">In library</Badge>
-                ) : charts?.source === 'beatport-releases' ? null : (
-                    <>
-                        <Button
-                            disabled={pending || done}
-                            onClick={() => fetchRow(key, row.artist || '', row.title)}
-                            size="xs"
-                            variant="subtle"
-                        >
-                            {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}
-                        </Button>
-                        {state?.state === 'error' ? (
-                            <span className={styles.requestError}>{state.label}</span>
-                        ) : null}
-                    </>
-                )}
+                <span className={styles.actionSlot}>
+                    {row.owned ? (
+                        <Badge variant="default">In library</Badge>
+                    ) : charts?.source === 'beatport-releases' ? null : (
+                        <>
+                            <Button
+                                disabled={pending || done}
+                                onClick={() => fetchRow(key, row.artist || '', row.title)}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}
+                            </Button>
+                            {state?.state === 'error' ? (
+                                <span className={styles.requestError}>{state.label}</span>
+                            ) : null}
+                        </>
+                    )}
+                </span>
             </div>
         );
     };
