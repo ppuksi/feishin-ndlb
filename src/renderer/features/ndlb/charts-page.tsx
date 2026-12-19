@@ -119,20 +119,20 @@ const ALL_GENRES: GenreDef[] = GENRE_GROUPS.flatMap((g) => g.items);
  * stays hidden there (owner, 2026-12-19).
  */
 const REMIX_GENRES = new Set<string>([
-    MOVER_GENRE, // New & Rising = Beatport Top 100 diff (electronic)
+    // (the New & Rising view has no per-row Remixes button, so the pseudo genre is not listed)
     'all', // Global Top
     'dance',
-    'electro',
-    'hardstyle',
-    'trance',
-    'techno',
-    'tech-house',
-    'house',
     'drum-and-bass',
     'dubstep',
+    'electro',
     'hardcore',
-    'traxsource-top',
+    'hardstyle',
+    'house',
+    'tech-house',
+    'techno',
+    'trance',
     'traxsource-preorders',
+    'traxsource-top',
 ]);
 
 const showsRemixes = (genre: string): boolean =>
@@ -146,7 +146,9 @@ const formatDur = (sec?: number): string => {
     const m = Math.floor((sec % 3600) / 60);
     const s = Math.floor(sec % 60);
 
-    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+    return h > 0
+        ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+        : `${m}:${String(s).padStart(2, '0')}`;
 };
 
 const DiscoverChartsPage = () => {
@@ -240,9 +242,7 @@ const DiscoverChartsPage = () => {
         if (!expanded || !chartsQuery.data?.items) {
             return null;
         }
-        const item = chartsQuery.data.items.find(
-            (it) => `${it.title}|${it.artist}` === expanded,
-        );
+        const item = chartsQuery.data.items.find((it) => `${it.title}|${it.artist}` === expanded);
 
         return item ? { artist: item.artist || '', title: item.title } : null;
     })();
@@ -333,10 +333,19 @@ const DiscoverChartsPage = () => {
     const items = charts?.items ?? [];
     const mixes = mixesQuery.data?.items ?? [];
 
-
     const renderRow = (
         key: string,
-        row: { album?: string; artist?: string; cover?: string; deezerId?: string; owned?: boolean; preview?: string; rank?: number; songId?: string; title: string },
+        row: {
+            album?: string;
+            artist?: string;
+            cover?: string;
+            deezerId?: string;
+            owned?: boolean;
+            preview?: string;
+            rank?: number;
+            songId?: string;
+            title: string;
+        },
         opts?: { sub?: boolean },
     ) => {
         const state = rowStates[key];
@@ -411,7 +420,11 @@ const DiscoverChartsPage = () => {
                                 size="xs"
                                 variant="subtle"
                             >
-                                {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}
+                                {pending
+                                    ? state?.label || 'Working…'
+                                    : done
+                                      ? state?.label || 'Done'
+                                      : 'Fetch'}
                             </Button>
                             {state?.state === 'error' ? (
                                 <span className={styles.requestError}>{state.label}</span>
@@ -463,7 +476,9 @@ const DiscoverChartsPage = () => {
                     ) : moversQuery.error ? (
                         <div className={styles.info}>
                             Movers lookup failed:{' '}
-                            {moversQuery.error instanceof Error ? moversQuery.error.message : 'unknown'}
+                            {moversQuery.error instanceof Error
+                                ? moversQuery.error.message
+                                : 'unknown'}
                         </div>
                     ) : !moversQuery.data?.enough ? (
                         <div className={styles.info}>
@@ -488,11 +503,16 @@ const DiscoverChartsPage = () => {
                                     <div className={styles.chartRowWrap} key={key}>
                                         <span
                                             className={
-                                                change === 'new' || (typeof change === 'number' && change > 0)
+                                                change === 'new' ||
+                                                (typeof change === 'number' && change > 0)
                                                     ? styles.requestOk
                                                     : styles.requestError
                                             }
-                                            style={{ fontWeight: 700, minWidth: 42, textAlign: 'right' }}
+                                            style={{
+                                                fontWeight: 700,
+                                                minWidth: 42,
+                                                textAlign: 'right',
+                                            }}
                                         >
                                             {badge}
                                         </span>
@@ -513,168 +533,181 @@ const DiscoverChartsPage = () => {
                     )}
                 </section>
             ) : (
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>{genreLabel}</span>
-                    <span className={styles.source}>
-                        {charts?.source === 'deezer-playlist' && charts.playlist
-                            ? `Deezer playlist “${charts.playlist.title}” · ${charts.playlist.nbTracks ?? ''} tracks`
-                            : charts?.source === 'kworb-spotify'
-                              ? 'kworb.net / Spotify chart'
-                              : charts?.source === 'traxsource'
-                                ? 'traxsource.com chart'
-                                : charts?.source === 'beatport'
-                                  ? 'beatport.com chart'
-                                  : charts?.source === 'beatport-releases'
-                                    ? 'beatport.com releases chart'
-                                  : 'Deezer chart'}
-                        {charts?.count
-                            ? ` · ${charts.count} ${charts?.source === 'beatport-releases' ? 'releases' : 'tracks'}`
-                            : ''}
-                    </span>
-                </div>
-                {chartsQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : chartsQuery.error || charts?.error ? (
-                    <div className={styles.info}>
-                        Charts lookup failed:{' '}
-                        {chartsQuery.error instanceof Error
-                            ? chartsQuery.error.message
-                            : charts?.error || 'unknown'}
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>{genreLabel}</span>
+                        <span className={styles.source}>
+                            {charts?.source === 'deezer-playlist' && charts.playlist
+                                ? `Deezer playlist “${charts.playlist.title}” · ${charts.playlist.nbTracks ?? ''} tracks`
+                                : charts?.source === 'kworb-spotify'
+                                  ? 'kworb.net / Spotify chart'
+                                  : charts?.source === 'traxsource'
+                                    ? 'traxsource.com chart'
+                                    : charts?.source === 'beatport'
+                                      ? 'beatport.com chart'
+                                      : charts?.source === 'beatport-releases'
+                                        ? 'beatport.com releases chart'
+                                        : 'Deezer chart'}
+                            {charts?.count
+                                ? ` · ${charts.count} ${charts?.source === 'beatport-releases' ? 'releases' : 'tracks'}`
+                                : ''}
+                        </span>
                     </div>
-                ) : items.length === 0 ? (
-                    <div className={styles.empty}>No tracks for this genre.</div>
-                ) : (
-                    <div className={styles.songList}>
-                        {items.map((item: ChartItem) => {
-                            const key = `${item.title}|${item.artist}`;
-                            const open = expanded === key;
+                    {chartsQuery.isLoading ? (
+                        <Spinner container size={22} />
+                    ) : chartsQuery.error || charts?.error ? (
+                        <div className={styles.info}>
+                            Charts lookup failed:{' '}
+                            {chartsQuery.error instanceof Error
+                                ? chartsQuery.error.message
+                                : charts?.error || 'unknown'}
+                        </div>
+                    ) : items.length === 0 ? (
+                        <div className={styles.empty}>No tracks for this genre.</div>
+                    ) : (
+                        <div className={styles.songList}>
+                            {items.map((item: ChartItem) => {
+                                const key = `${item.title}|${item.artist}`;
+                                const open = expanded === key;
 
-                            return (
-                                <div key={key}>
-                                    <div className={styles.chartRowWrap}>
-                                        {renderRow(`c:${key}`, item)}
-                                        {charts?.source === 'beatport-releases' || !remixesAllowed ? null : (
-                                            <Button
-                                                onClick={() => setExpanded(open ? null : key)}
-                                                size="xs"
-                                                variant="subtle"
-                                            >
-                                                {open ? 'Hide remixes' : 'Remixes'}
-                                            </Button>
-                                        )}
-                                    </div>
-                                    {open ? (
-                                        <div className={styles.remixBox}>
-                                            {remixesQuery.isLoading ? (
-                                                <Spinner container size={18} />
-                                            ) : remixesQuery.error || remixesQuery.data?.error ? (
-                                                <span className={styles.requestError}>
-                                                    Remixes lookup failed:{' '}
-                                                    {remixesQuery.error instanceof Error
-                                                        ? remixesQuery.error.message
-                                                        : remixesQuery.data?.error}
-                                                </span>
-                                            ) : (remixesQuery.data?.items || []).length === 0 ? (
-                                                <span className={styles.empty}>
-                                                    No remixes found for this track.
-                                                </span>
-                                            ) : (
-                                                (remixesQuery.data?.items || []).map((rx) =>
-                                                    renderRow(`r:${rx.title}|${rx.artist}`, {
-                                                        album: rx.album,
-                                                        artist: rx.artist,
-                                                        deezerId: rx.deezerId,
-                                                        owned: rx.owned,
-                                                        preview: rx.preview,
-                                                        title: rx.title,
-                                                    }, { sub: true }),
-                                                )
+                                return (
+                                    <div key={key}>
+                                        <div className={styles.chartRowWrap}>
+                                            {renderRow(`c:${key}`, item)}
+                                            {charts?.source === 'beatport-releases' ||
+                                            !remixesAllowed ? null : (
+                                                <Button
+                                                    onClick={() => setExpanded(open ? null : key)}
+                                                    size="xs"
+                                                    variant="subtle"
+                                                >
+                                                    {open ? 'Hide remixes' : 'Remixes'}
+                                                </Button>
                                             )}
                                         </div>
-                                    ) : null}
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </section>
+                                        {open ? (
+                                            <div className={styles.remixBox}>
+                                                {remixesQuery.isLoading ? (
+                                                    <Spinner container size={18} />
+                                                ) : remixesQuery.error ||
+                                                  remixesQuery.data?.error ? (
+                                                    <span className={styles.requestError}>
+                                                        Remixes lookup failed:{' '}
+                                                        {remixesQuery.error instanceof Error
+                                                            ? remixesQuery.error.message
+                                                            : remixesQuery.data?.error}
+                                                    </span>
+                                                ) : (remixesQuery.data?.items || []).length ===
+                                                  0 ? (
+                                                    <span className={styles.empty}>
+                                                        No remixes found for this track.
+                                                    </span>
+                                                ) : (
+                                                    (remixesQuery.data?.items || []).map((rx) =>
+                                                        renderRow(
+                                                            `r:${rx.title}|${rx.artist}`,
+                                                            {
+                                                                album: rx.album,
+                                                                artist: rx.artist,
+                                                                deezerId: rx.deezerId,
+                                                                owned: rx.owned,
+                                                                preview: rx.preview,
+                                                                title: rx.title,
+                                                            },
+                                                            { sub: true },
+                                                        ),
+                                                    )
+                                                )}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
             )}
 
             {!isMovers ? (
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Full mixes</span>
-                    <span className={styles.source}>
-                        {genreLabel} ·{' '}
-                        {mixSource === 'youtube'
-                            ? 'YouTube · 10 min+ · via mixlane'
-                            : 'Mixcloud · DJ mixes · play count'}
-                    </span>
-                    <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-                        <button
-                            className={mixSource === 'youtube' ? styles.chipActive : styles.chip}
-                            onClick={() => setMixSource('youtube')}
-                            type="button"
-                        >
-                            YouTube
-                        </button>
-                        <button
-                            className={mixSource === 'mixcloud' ? styles.chipActive : styles.chip}
-                            onClick={() => setMixSource('mixcloud')}
-                            type="button"
-                        >
-                            Mixcloud
-                        </button>
-                    </div>
-                </div>
-                {mixesQuery.isLoading ? (
-                    <Spinner container size={22} />
-                ) : mixesQuery.error || mixesQuery.data?.error ? (
-                    <div className={styles.info}>
-                        Mixes lookup failed:{' '}
-                        {mixesQuery.error instanceof Error
-                            ? mixesQuery.error.message
-                            : mixesQuery.data?.error || 'unknown'}
-                    </div>
-                ) : mixes.length === 0 ? (
-                    <div className={styles.empty}>No mixes found for this genre.</div>
-                ) : (
-                    <div className={styles.mixesGrid}>
-                        {mixes.map((mix) => (
-                            <a
-                                className={styles.mixCard}
-                                href={mix.url}
-                                key={mix.id || mix.title}
-                                rel="noreferrer"
-                                target="_blank"
-                                title={mix.title}
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Full mixes</span>
+                        <span className={styles.source}>
+                            {genreLabel} ·{' '}
+                            {mixSource === 'youtube'
+                                ? 'YouTube · 10 min+ · via mixlane'
+                                : 'Mixcloud · DJ mixes · play count'}
+                        </span>
+                        <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+                            <button
+                                className={
+                                    mixSource === 'youtube' ? styles.chipActive : styles.chip
+                                }
+                                onClick={() => setMixSource('youtube')}
+                                type="button"
                             >
-                                {mix.thumbnail ? (
-                                    <img
-                                        alt=""
-                                        className={styles.mixThumb}
-                                        onError={(e) => {
-                                            (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                        }}
-                                        src={mix.thumbnail}
-                                    />
-                                ) : null}
-                                <div className={styles.mixTitle}>{mix.title}</div>
-                                <div className={styles.mixMeta}>
-                                    {[
-                                        mix.channel,
-                                        formatDur(mix.durationSec),
-                                        mix.views ? `${mix.views} plays` : '',
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                </div>
-                            </a>
-                        ))}
+                                YouTube
+                            </button>
+                            <button
+                                className={
+                                    mixSource === 'mixcloud' ? styles.chipActive : styles.chip
+                                }
+                                onClick={() => setMixSource('mixcloud')}
+                                type="button"
+                            >
+                                Mixcloud
+                            </button>
+                        </div>
                     </div>
-                )}
-            </section>
+                    {mixesQuery.isLoading ? (
+                        <Spinner container size={22} />
+                    ) : mixesQuery.error || mixesQuery.data?.error ? (
+                        <div className={styles.info}>
+                            Mixes lookup failed:{' '}
+                            {mixesQuery.error instanceof Error
+                                ? mixesQuery.error.message
+                                : mixesQuery.data?.error || 'unknown'}
+                        </div>
+                    ) : mixes.length === 0 ? (
+                        <div className={styles.empty}>No mixes found for this genre.</div>
+                    ) : (
+                        <div className={styles.mixesGrid}>
+                            {mixes.map((mix) => (
+                                <a
+                                    className={styles.mixCard}
+                                    href={mix.url}
+                                    key={mix.id || mix.title}
+                                    rel="noreferrer"
+                                    target="_blank"
+                                    title={mix.title}
+                                >
+                                    {mix.thumbnail ? (
+                                        <img
+                                            alt=""
+                                            className={styles.mixThumb}
+                                            onError={(e) => {
+                                                (
+                                                    e.currentTarget as HTMLImageElement
+                                                ).style.display = 'none';
+                                            }}
+                                            src={mix.thumbnail}
+                                        />
+                                    ) : null}
+                                    <div className={styles.mixTitle}>{mix.title}</div>
+                                    <div className={styles.mixMeta}>
+                                        {[
+                                            mix.channel,
+                                            formatDur(mix.durationSec),
+                                            mix.views ? `${mix.views} plays` : '',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </div>
+                                </a>
+                            ))}
+                        </div>
+                    )}
+                </section>
             ) : null}
         </div>
     );

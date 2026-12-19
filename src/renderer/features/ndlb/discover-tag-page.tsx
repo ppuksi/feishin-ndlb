@@ -1,30 +1,61 @@
 /**
- * Discover tag page (/discover/tag/:tag) — a genre dive.
+ * Discover tag page (/discover/tag?tag=...) — a genre dive.
  *
- * A MusicBrainz tag on an artist page ("hard trance", "big room house", "dutch trance") is
- * clickable and lands here: the tag's artists (and, when the bridge has them, tracks) come from
- * the bridge `GET /genre?tag=` and every row opens the Discover artist page. A tag no source
- * knows says so instead of showing a dead button.
+ * A MusicBrainz tag on an artist page ("hard trance", "big room house", "dutch trance") is a
+ * button and lands here. Two blocks:
+ *  - artists: bridge `GET /genre?tag=` (MusicBrainz artist tag search) with an In-library badge;
+ *  - when the tag maps to one of the curated chart genres, the top tracks of that chart
+ *    (`GET /charts?genre=<key>`), each opening the artist page.
+ * A tag no source knows says so instead of showing a dead button.
  */
 import { useQuery } from '@tanstack/react-query';
-import { generatePath, useNavigate, useSearchParams } from 'react-router';
 import { useEffect, useState } from 'react';
+import { generatePath, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './discover.module.css';
 
 import {
     type BridgeTarget,
-    fetchGenre,
+    fetchCharts,
     fetchFreshPreview,
+    fetchGenre,
     fetchLibPreview,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
+import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { ServerType } from '/@/shared/types/domain-types';
+
+/** MusicBrainz tag (lower case) -> curated chart genre key + its human label. */
+const TAG_CHART_ALIASES: Record<string, { genre: string; label: string }> = {
+    'big room house': { genre: 'house', label: 'House' },
+    'deep house': { genre: 'beatport-house', label: 'Beatport House' },
+    'drum and bass': { genre: 'beatport-drum-bass', label: 'Beatport Drum & Bass' },
+    'dutch trance': { genre: 'beatport-trance', label: 'Beatport Trance' },
+    edm: { genre: 'dance', label: 'Dance' },
+    'electro house': { genre: 'electro', label: 'Electro' },
+    electronic: { genre: 'electro', label: 'Electro' },
+    'happy hardcore': { genre: 'beatport-hard-dance', label: 'Beatport Hard Dance / Hardcore' },
+    hardcore: { genre: 'hardcore', label: 'Hardcore' },
+    'hard dance': { genre: 'beatport-hard-dance', label: 'Beatport Hard Dance / Hardcore' },
+    hardstyle: { genre: 'beatport-hard-dance', label: 'Beatport Hard Dance / Hardcore' },
+    'hard techno': { genre: 'beatport-hard-techno', label: 'Beatport Hard Techno' },
+    'hard trance': { genre: 'beatport-trance', label: 'Beatport Trance' },
+    house: { genre: 'house', label: 'House' },
+    'melodic house': { genre: 'beatport-melodic', label: 'Beatport Melodic House & Techno' },
+    'progressive trance': { genre: 'trance', label: 'Trance' },
+    'psy trance': { genre: 'beatport-psy-trance', label: 'Beatport Psy-Trance' },
+    psytrance: { genre: 'beatport-psy-trance', label: 'Beatport Psy-Trance' },
+    'tech house': { genre: 'beatport-tech-house', label: 'Beatport Tech House' },
+    techno: { genre: 'beatport-techno', label: 'Beatport Techno' },
+    trance: { genre: 'trance', label: 'Trance' },
+    'uplifting trance': { genre: 'trance', label: 'Trance' },
+    'vocal trance': { genre: 'trance', label: 'Trance' },
+};
 
 const DiscoverTagPage = () => {
     const [searchParams] = useSearchParams();
@@ -48,10 +79,23 @@ const DiscoverTagPage = () => {
         };
     }, [serverUrl]);
 
+    const canQuery = !!target && !!tag && server?.type === ServerType.NAVIDROME;
+
     const query = useQuery({
-        enabled: !!target && !!tag && server?.type === ServerType.NAVIDROME,
+        enabled: canQuery,
         queryFn: ({ signal }) => fetchGenre(target as BridgeTarget, tag, 30, { signal }),
         queryKey: ['ndlb', 'genre', target?.baseUrl, tag],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
+    });
+
+    const mapped = TAG_CHART_ALIASES[tag.trim().toLowerCase()];
+    const mappedGenre = mapped?.genre || '';
+
+    const chartQuery = useQuery({
+        enabled: canQuery && !!mappedGenre,
+        queryFn: ({ signal }) => fetchCharts(target as BridgeTarget, mappedGenre, 10, { signal }),
+        queryKey: ['ndlb', 'genre-chart', target?.baseUrl, mappedGenre],
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
@@ -84,10 +128,18 @@ const DiscoverTagPage = () => {
 
     const data = query.data;
     const artists = data?.artists ?? [];
-    const rows = data?.rows ?? [];
+    const chartItems = chartQuery.data?.items ?? [];
 
     const openArtist = (mbid: string) => {
         navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid }));
+    };
+
+    const openArtistByName = (artist?: string) => {
+        const name = (artist || '').trim();
+        if (!name) {
+            return;
+        }
+        navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
     };
 
     return (
@@ -97,7 +149,7 @@ const DiscoverTagPage = () => {
                     <div className={styles.title}>{tag}</div>
                     <div className={styles.source}>
                         {data?.source
-                            ? `${data.source} · ${artists.length || rows.length} rows`
+                            ? `via MusicBrainz tags · ${artists.length} artists`
                             : 'genre dive'}
                     </div>
                 </div>
@@ -110,11 +162,6 @@ const DiscoverTagPage = () => {
                     <Button onClick={() => query.refetch()} size="xs" variant="subtle">
                         Retry
                     </Button>
-                </div>
-            ) : artists.length === 0 && rows.length === 0 ? (
-                <div className={styles.empty}>
-                    No source knows the tag “{tag}” — try a wider tag (e.g. hardstyle, trance,
-                    house) or search the artist directly.
                 </div>
             ) : (
                 <>
@@ -135,6 +182,9 @@ const DiscoverTagPage = () => {
                                                     .join(' · ')}
                                             </span>
                                         </div>
+                                        {(a as { owned?: boolean }).owned ? (
+                                            <Badge variant="default">In library</Badge>
+                                        ) : null}
                                         <Button
                                             onClick={() => openArtist(a.mbid)}
                                             size="xs"
@@ -148,37 +198,53 @@ const DiscoverTagPage = () => {
                         </section>
                     ) : null}
 
-                    {rows.length > 0 ? (
+                    {mapped ? (
                         <section className={styles.section}>
                             <div className={styles.sectionTitle}>
-                                <span>Tracks</span>
-                                <span className={styles.source}>{rows.length} tracks</span>
+                                <span>Top tracks · {mapped.label}</span>
+                                <span className={styles.source}>via the chart lane</span>
                             </div>
-                            <div className={styles.songList}>
-                                {rows.map((row, index) => (
-                                    <div
-                                        className={styles.songRowStatic}
-                                        key={`${row.title}-${row.artist}-${index}`}
-                                    >
-                                        <div className={styles.songCols}>
-                                            <span className={styles.songName} title={row.title}>
-                                                {row.title}
-                                            </span>
-                                            <span className={styles.songMeta}>
-                                                {[row.artist, row.album]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </span>
-                                        </div>
-                                        <PreviewButton
-                                            lazy={
-                                                target
-                                                    ? row.owned && (row as { songId?: string }).songId
+                            {chartQuery.isLoading ? (
+                                <Spinner container size={22} />
+                            ) : chartQuery.error ? (
+                                <div className={styles.info}>
+                                    Chart lookup failed:{' '}
+                                    {chartQuery.error instanceof Error
+                                        ? chartQuery.error.message
+                                        : 'unknown'}
+                                </div>
+                            ) : chartItems.length === 0 ? (
+                                <div className={styles.empty}>No tracks for this chart.</div>
+                            ) : (
+                                <div className={styles.songList}>
+                                    {chartItems.map((row, index) => (
+                                        <div
+                                            className={styles.songRowStatic}
+                                            key={`${row.title}-${row.artist}-${index}`}
+                                        >
+                                            <div className={styles.songCols}>
+                                                <span className={styles.songName} title={row.title}>
+                                                    {row.title}
+                                                </span>
+                                                <span className={styles.songMeta}>
+                                                    <button
+                                                        className={styles.textLink}
+                                                        onClick={() => openArtistByName(row.artist)}
+                                                        title={`Open ${row.artist}`}
+                                                        type="button"
+                                                    >
+                                                        {row.artist}
+                                                    </button>
+                                                    {row.album ? ` · ${row.album}` : ''}
+                                                </span>
+                                            </div>
+                                            <PreviewButton
+                                                lazy={
+                                                    row.owned && row.songId
                                                         ? () =>
                                                               fetchLibPreview(
                                                                   target,
-                                                                  (row as { songId?: string })
-                                                                      .songId as string,
+                                                                  row.songId as string,
                                                               )
                                                         : row.deezerId
                                                           ? () =>
@@ -187,31 +253,26 @@ const DiscoverTagPage = () => {
                                                                     row.deezerId as string,
                                                                 )
                                                           : undefined
-                                                    : undefined
-                                            }
-                                            maxSeconds={30}
-                                            title={row.title || ''}
-                                            url={row.preview}
-                                        />
-                                        {row.artist ? (
-                                            <Button
-                                                onClick={() => {
-                                                    navigate(
-                                                        `${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(
-                                                            row.artist as string,
-                                                        )}`,
-                                                    );
-                                                }}
-                                                size="xs"
-                                                variant="subtle"
-                                            >
-                                                Artist
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                ))}
-                            </div>
+                                                }
+                                                maxSeconds={30}
+                                                title={row.title}
+                                                url={row.preview}
+                                            />
+                                            {row.owned ? (
+                                                <Badge variant="default">In library</Badge>
+                                            ) : null}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </section>
+                    ) : null}
+
+                    {artists.length === 0 && !mapped ? (
+                        <div className={styles.empty}>
+                            No source knows the tag “{tag}”. Try a wider tag (hardstyle, trance,
+                            house, techno) or search the artist on the Discover tab.
+                        </div>
                     ) : null}
                 </>
             )}

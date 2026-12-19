@@ -243,7 +243,10 @@ export const AppRouter = () => {
                                     <Route element={<ResponsiveLayout />}>
                                         <Route element={<HomeRoute />} index />
                                         <Route element={<HomeRoute />} path={AppRoute.HOME} />
-                                        <Route element={<DiscoverRoute />} path={AppRoute.DISCOVER} />
+                                        <Route
+                                            element={<DiscoverRoute />}
+                                            path={AppRoute.DISCOVER}
+                                        />
                                         <Route
                                             element={<DiscoverArtistRoute />}
                                             path={AppRoute.DISCOVER_ARTIST}

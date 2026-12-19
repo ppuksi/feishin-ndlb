@@ -10,6 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { generatePath } from 'react-router';
 
 import styles from './discover.module.css';
 
@@ -19,8 +20,6 @@ import {
     loadBridgeTarget,
     searchArtists,
 } from '/@/renderer/features/ndlb/bridge';
-import { generatePath } from 'react-router';
-
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';

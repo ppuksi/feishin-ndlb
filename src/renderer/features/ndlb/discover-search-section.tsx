@@ -9,7 +9,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
@@ -19,6 +19,7 @@ import {
     fetchLibPreview,
     fetchRemixes,
     loadBridgeTarget,
+    searchArtists,
     searchTracks,
 } from '/@/renderer/features/ndlb/bridge';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
@@ -97,6 +98,14 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         staleTime: 10 * 60 * 1000,
     });
 
+    const artistsQuery = useQuery({
+        enabled: canQuery,
+        queryFn: ({ signal }) => searchArtists(target as BridgeTarget, q, 5, { signal }),
+        queryKey: ['ndlb', 'search-artists', target?.baseUrl, q],
+        retry: 1,
+        staleTime: 10 * 60 * 1000,
+    });
+
     const fetchRow = useCallback(
         async (rowKey: string, artist: string, title: string) => {
             if (!target || busy.current[rowKey]) {
@@ -135,8 +144,9 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
 
     const tracks: DiscoverRow[] = tracksQuery.data?.items ?? [];
     const remixes: DiscoverRow[] = remixesQuery.data?.items ?? [];
+    const artists = artistsQuery.data?.artists ?? [];
     const missingTracks = tracks.filter((t) => !t.owned).length;
-    const total = tracks.length + remixes.length;
+    const total = tracks.length + remixes.length + artists.length;
 
     if (tracksQuery.error && remixesQuery.error) {
         return null;
@@ -198,7 +208,11 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                             size="xs"
                             variant="subtle"
                         >
-                            {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}
+                            {pending
+                                ? state?.label || 'Working…'
+                                : done
+                                  ? state?.label || 'Done'
+                                  : 'Fetch'}
                         </Button>
                         {state?.state === 'error' ? (
                             <span className={styles.requestError}>{state.label}</span>
@@ -228,6 +242,20 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                 <div className={styles.searchDiscoverBody}>
                     {tracksQuery.isLoading ? (
                         <div className={styles.info}>Looking for tracks…</div>
+                    ) : tracksQuery.error ? (
+                        <div className={styles.info}>
+                            Track lookup failed:{' '}
+                            {tracksQuery.error instanceof Error
+                                ? tracksQuery.error.message
+                                : 'unknown'}{' '}
+                            <Button
+                                onClick={() => tracksQuery.refetch()}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                Retry
+                            </Button>
+                        </div>
                     ) : tracks.length === 0 ? (
                         <div className={styles.empty}>No tracks found outside your library.</div>
                     ) : (
@@ -249,8 +277,50 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                                 )}
                             </div>
                         </>
+                    ) : remixesQuery.error ? (
+                        <div className={styles.info}>
+                            Remix lookup failed:{' '}
+                            {remixesQuery.error instanceof Error
+                                ? remixesQuery.error.message
+                                : 'unknown'}
+                        </div>
                     ) : !remixesQuery.isLoading ? (
                         <div className={styles.empty}>No remixes found for this title.</div>
+                    ) : null}
+                    {artists.length > 0 ? (
+                        <>
+                            <div className={styles.sectionTitle}>
+                                <span>Artists named “{q}”</span>
+                                <span className={styles.source}>via MusicBrainz</span>
+                            </div>
+                            <div className={styles.songList}>
+                                {artists.map((a) => (
+                                    <div className={styles.songRowStatic} key={a.mbid}>
+                                        <div className={styles.songCols}>
+                                            <span className={styles.songName}>{a.name}</span>
+                                            <span className={styles.songMeta}>
+                                                {[a.disambiguation, a.type, a.country]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </span>
+                                        </div>
+                                        <Button
+                                            onClick={() =>
+                                                navigate(
+                                                    generatePath(AppRoute.DISCOVER_ARTIST, {
+                                                        mbid: a.mbid,
+                                                    }),
+                                                )
+                                            }
+                                            size="xs"
+                                            variant="subtle"
+                                        >
+                                            Open
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
                     ) : null}
                 </div>
             ) : null}

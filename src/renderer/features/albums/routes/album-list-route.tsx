@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 
-import ndlbStyles from '/@/renderer/features/ndlb/ndlb.module.css';
-import { ArtistCatalogue } from '/@/renderer/features/ndlb/artist-catalogue';
 import { ListContext } from '/@/renderer/context/list-context';
 import { AlbumListContent } from '/@/renderer/features/albums/components/album-list-content';
 import { AlbumListHeader } from '/@/renderer/features/albums/components/album-list-header';
+import { ArtistCatalogue } from '/@/renderer/features/ndlb/artist-catalogue';
+import ndlbStyles from '/@/renderer/features/ndlb/ndlb.module.css';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { ListWithSidebarContainer } from '/@/renderer/features/shared/components/list-with-sidebar-container';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';

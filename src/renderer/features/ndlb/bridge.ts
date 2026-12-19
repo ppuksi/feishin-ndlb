@@ -225,6 +225,53 @@ export const requestDiscography = async (
     return data ?? {};
 };
 
+export interface DiscoverAlbum {
+    albumId?: null | string;
+    cover?: string;
+    mbid: string;
+    owned?: boolean;
+    source?: string;
+    title: string;
+    type?: string;
+    year?: string;
+}
+
+export interface DiscoverArtistDetail {
+    albumCount?: number;
+    artist: DiscoverArtistInfo;
+    artistId?: null | string;
+    cached?: boolean;
+    discography?: DiscoverAlbum[];
+    discographyCounts?: { album?: number; ep?: number; single?: number };
+    discographyError?: boolean;
+    discographySource?: string;
+    error?: string;
+    generatedAt?: number;
+    matchedBy?: 'mbid' | 'name' | null;
+    owned?: boolean;
+    /** single + ep release groups (bridge/artist v2), newest first */
+    singles?: DiscoverAlbum[];
+}
+
+export interface DiscoverArtistInfo {
+    area?: string;
+    begin?: string;
+    bio?: null | string;
+    country?: string;
+    disambiguation?: string;
+    end?: string;
+    ended?: boolean;
+    gender?: string;
+    genres?: string[];
+    image?: null | string;
+    links?: { type: string; url: string }[];
+    mbid: string;
+    name: string;
+    sortName?: string;
+    tags?: string[];
+    type?: string;
+}
+
 export interface DiscoverArtistRow {
     albumCount: number;
     artistId: null | string;
@@ -245,52 +292,6 @@ export interface DiscoverResponse {
     similar: DiscoverArtistRow[];
     source?: string;
     stale?: boolean;
-}
-
-export interface DiscoverArtistInfo {
-    bio?: null | string;
-    sortName?: string;
-    disambiguation?: string;
-    type?: string;
-    gender?: string;
-    country?: string;
-    area?: string;
-    begin?: string;
-    end?: string;
-    ended?: boolean;
-    tags?: string[];
-    genres?: string[];
-    links?: { type: string; url: string }[];
-    image?: null | string;
-    mbid: string;
-    name: string;
-}
-
-export interface DiscoverAlbum {
-    albumId?: null | string;
-    cover?: string;
-    mbid: string;
-    owned?: boolean;
-    source?: string;
-    title: string;
-    type?: string;
-    year?: string;
-}
-
-export interface DiscoverArtistDetail {
-    albumCount?: number;
-    artist: DiscoverArtistInfo;
-    artistId?: null | string;
-    cached?: boolean;
-    discography?: DiscoverAlbum[];
-    discographyCounts?: { album?: number; ep?: number; single?: number };
-    discographyError?: boolean;
-    error?: string;
-    generatedAt?: number;
-    matchedBy?: null | 'mbid' | 'name';
-    owned?: boolean;
-    /** single + ep release groups (bridge/artist v2), newest first */
-    singles?: DiscoverAlbum[];
 }
 
 /** GET /artist?mbid= — MusicBrainz/Wikipedia/Deezer detail + discography, ownership fresh. */
@@ -332,6 +333,7 @@ export const artistImageUrl = (baseUrl: string, mbid: string, name?: string): st
 
 export interface DiscoverTopSong {
     album?: string;
+    artist?: string;
     cover?: string;
     deezerId?: string;
     durationMs?: number;
@@ -351,7 +353,7 @@ export const fetchLibPreview = async (
     const res = await fetch(`${target.baseUrl}/libpreview?${params.toString()}`, {
         headers: authHeaders(target),
     });
-    const data = (await res.json().catch(() => null)) as { url?: string } | null;
+    const data = (await res.json().catch(() => null)) as null | { url?: string };
 
     if (!res.ok) {
         return null;
@@ -370,7 +372,7 @@ export const fetchFreshPreview = async (
     const res = await fetch(`${target.baseUrl}/preview?${params.toString()}`, {
         headers: authHeaders(target),
     });
-    const data = (await res.json().catch(() => null)) as { preview?: string } | null;
+    const data = (await res.json().catch(() => null)) as null | { preview?: string };
 
     if (!res.ok) {
         return null;
@@ -481,6 +483,13 @@ export const fetchCharts = async (
     return data ?? {};
 };
 
+export interface RemixesResponse {
+    count?: number;
+    error?: string;
+    items?: RemixItem[];
+    title?: string;
+}
+
 export interface RemixItem {
     album?: string;
     artist?: string;
@@ -490,13 +499,6 @@ export interface RemixItem {
     owned?: boolean;
     preview?: string;
     title: string;
-}
-
-export interface RemixesResponse {
-    count?: number;
-    error?: string;
-    items?: RemixItem[];
-    title?: string;
 }
 
 /** GET /remixes?title=&artist=&limit=10 — remix/extended variants of a track. */
@@ -513,7 +515,7 @@ export const fetchRemixes = async (
         headers: authHeaders(target),
         signal: opts?.signal,
     });
-    const data = (await res.json().catch(() => null)) as RemixesResponse | null;
+    const data = (await res.json().catch(() => null)) as null | RemixesResponse;
 
     if (!res.ok) {
         throw new Error(data?.error || `bridge ${res.status}`);
@@ -521,6 +523,13 @@ export const fetchRemixes = async (
 
     return data ?? {};
 };
+
+export interface MixesResponse {
+    count?: number;
+    error?: string;
+    items?: MixItem[];
+    query?: string;
+}
 
 export interface MixItem {
     channel?: string;
@@ -535,13 +544,6 @@ export interface MixItem {
     views?: number;
 }
 
-export interface MixesResponse {
-    count?: number;
-    error?: string;
-    items?: MixItem[];
-    query?: string;
-}
-
 /** GET /mixes?q=&limit=12 — full mixes (host mixlane: yt-dlp search, >= 10 min). */
 export const fetchMixes = async (
     target: BridgeTarget,
@@ -549,7 +551,11 @@ export const fetchMixes = async (
     limit = 12,
     opts?: { signal?: AbortSignal; source?: 'mixcloud' | 'youtube' },
 ): Promise<MixesResponse> => {
-    const params = new URLSearchParams({ limit: String(limit), q, source: opts?.source || 'youtube' });
+    const params = new URLSearchParams({
+        limit: String(limit),
+        q,
+        source: opts?.source || 'youtube',
+    });
 
     const res = await fetch(`${target.baseUrl}/mixes?${params.toString()}`, {
         headers: authHeaders(target),
@@ -605,11 +611,15 @@ export const fetchTopSongs = async (
     return data ?? {};
 };
 
-export interface DiscoverTrack {
-    lengthMs?: number;
+export interface DiscoverAlbumDetail {
+    album: DiscoverAlbumFull;
+    albumId?: null | string;
+    artist?: { mbid?: string; name?: string };
+    cached?: boolean;
+    error?: string;
+    generatedAt?: number;
     owned?: boolean;
-    position?: string;
-    title: string;
+    partial?: boolean;
 }
 
 export interface DiscoverAlbumFull {
@@ -634,15 +644,11 @@ export interface DiscoverAlbumFull {
     year?: string;
 }
 
-export interface DiscoverAlbumDetail {
-    album: DiscoverAlbumFull;
-    albumId?: null | string;
-    artist?: { mbid?: string; name?: string };
-    cached?: boolean;
-    error?: string;
-    generatedAt?: number;
+export interface DiscoverTrack {
+    lengthMs?: number;
     owned?: boolean;
-    partial?: boolean;
+    position?: string;
+    title: string;
 }
 
 /** GET /release-group?mbid= — MusicBrainz album detail, tracklist and fresh ownership. */
@@ -985,7 +991,7 @@ export const requestMixDownload = async (
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 30000);
     let res: Response;
-    let data: null | (MixJob & { error?: string });
+    let data: (MixJob & { error?: string }) | null;
 
     try {
         res = await fetch(`${target.baseUrl}/mix-fetch`, {
@@ -997,7 +1003,7 @@ export const requestMixDownload = async (
             method: 'POST',
             signal: controller.signal,
         });
-        data = (await res.json().catch(() => null)) as null | (MixJob & { error?: string });
+        data = (await res.json().catch(() => null)) as (MixJob & { error?: string }) | null;
     } catch (err) {
         throw new Error(
             err instanceof Error && err.name === 'AbortError'
@@ -1073,7 +1079,7 @@ export const searchTracks = async (
         headers: authHeaders(target),
         signal: opts?.signal,
     });
-    const data = (await res.json().catch(() => null)) as TrackSearchResponse | null;
+    const data = (await res.json().catch(() => null)) as null | TrackSearchResponse;
 
     if (!res.ok) {
         throw new Error(data?.error || `bridge ${res.status}`);
@@ -1115,17 +1121,6 @@ export const fetchArtistById = async (
     return data ?? { artist: { mbid: '', name: '' } };
 };
 
-export interface GenreRow {
-    album?: string;
-    artist?: string;
-    cover?: string;
-    deezerId?: string;
-    mbid?: string;
-    owned?: boolean;
-    preview?: string;
-    title?: string;
-}
-
 export interface GenreArtist {
     area?: string;
     country?: string;
@@ -1144,6 +1139,17 @@ export interface GenreResponse {
     rows?: GenreRow[];
     source?: string;
     tag?: string;
+}
+
+export interface GenreRow {
+    album?: string;
+    artist?: string;
+    cover?: string;
+    deezerId?: string;
+    mbid?: string;
+    owned?: boolean;
+    preview?: string;
+    title?: string;
 }
 
 /** GET /genre?tag= — genre dive: artists (and rows) for a MusicBrainz tag. */

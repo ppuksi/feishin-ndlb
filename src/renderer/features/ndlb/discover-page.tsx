@@ -19,6 +19,7 @@ import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
+import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import {
     artistImageUrl,
     type BridgeTarget,
@@ -28,9 +29,8 @@ import {
     requestArtist,
     searchArtists,
 } from '/@/renderer/features/ndlb/bridge';
-import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
-import { AppRoute } from '/@/renderer/router/routes';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer, usePlayerSong, usePlayerStore } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
@@ -50,7 +50,7 @@ const DiscoverPage = () => {
     // undefined = config not resolved yet, null = no bridge configured
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     // explicit: an artist id chosen for this seed, or undefined for "bridge picks a random one"
-    const [explicit, setExplicit] = useState<{ id?: string; nonce: number } | null>(null);
+    const [explicit, setExplicit] = useState<null | { id?: string; nonce: number }>(null);
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
     const [artistTerm, setArtistTerm] = useState('');
     const deferredTerm = useDeferredValue(artistTerm);
@@ -271,6 +271,20 @@ const DiscoverPage = () => {
                 <div className={styles.artistLookupList}>
                     {artistLookupQuery.isLoading ? (
                         <span className={styles.source}>Searching MusicBrainz...</span>
+                    ) : artistLookupQuery.error ? (
+                        <span className={styles.requestError}>
+                            Artist lookup failed:{' '}
+                            {artistLookupQuery.error instanceof Error
+                                ? artistLookupQuery.error.message
+                                : 'unknown'}{' '}
+                            <Button
+                                onClick={() => artistLookupQuery.refetch()}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                Retry
+                            </Button>
+                        </span>
                     ) : (artistLookupQuery.data?.artists ?? []).length === 0 ? (
                         <span className={styles.source}>No artist found for {term}.</span>
                     ) : (
@@ -317,8 +331,9 @@ const DiscoverPage = () => {
                                             alt={row.name}
                                             className={styles.cardImage}
                                             onError={(e) => {
-                                                (e.currentTarget as HTMLImageElement).style.display =
-                                                    'none';
+                                                (
+                                                    e.currentTarget as HTMLImageElement
+                                                ).style.display = 'none';
                                             }}
                                             src={artistImageUrl(
                                                 (target as BridgeTarget).baseUrl,
@@ -357,7 +372,10 @@ const DiscoverPage = () => {
                                     {!row.owned ? (
                                         <div className={styles.cardBottom}>
                                             <Button
-                                                disabled={req?.state === 'pending' || req?.state === 'done'}
+                                                disabled={
+                                                    req?.state === 'pending' ||
+                                                    req?.state === 'done'
+                                                }
                                                 onClick={() => requestRow(row)}
                                                 size="xs"
                                                 variant="subtle"
@@ -411,7 +429,9 @@ const DiscoverPage = () => {
                         ))}
                     </div>
                 ) : (
-                    <div className={styles.empty}>Navidrome has no similar artists for this seed.</div>
+                    <div className={styles.empty}>
+                        Navidrome has no similar artists for this seed.
+                    </div>
                 )}
             </section>
 
@@ -468,15 +488,7 @@ const DiscoverPage = () => {
     );
 };
 
-const SongRow = ({
-    index,
-    onPlay,
-    song,
-}: {
-    index: number;
-    onPlay: () => void;
-    song: Song;
-}) => {
+const SongRow = ({ index, onPlay, song }: { index: number; onPlay: () => void; song: Song }) => {
     return (
         <button className={styles.songRow} onClick={onPlay} type="button">
             <span className={styles.songIndex}>{index + 1}</span>

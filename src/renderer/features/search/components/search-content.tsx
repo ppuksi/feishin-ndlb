@@ -5,11 +5,11 @@ import {
     AlbumListView,
     OverrideAlbumListQuery,
 } from '/@/renderer/features/albums/components/album-list-content';
-import { DiscoverSearchSection } from '/@/renderer/features/ndlb/discover-search-section';
 import {
     AlbumArtistListView,
     OverrideAlbumArtistListQuery,
 } from '/@/renderer/features/artists/components/album-artist-list-content';
+import { DiscoverSearchSection } from '/@/renderer/features/ndlb/discover-search-section';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import {
     OverrideSongListQuery,

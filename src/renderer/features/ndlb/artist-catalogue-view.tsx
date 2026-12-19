@@ -24,8 +24,8 @@ import {
     fetchArtistById,
     fetchArtistDetail,
     fetchFreshPreview,
-    fetchLibraryMixes,
     fetchLibPreview,
+    fetchLibraryMixes,
     fetchMixes,
     fetchMixJob,
     fetchTopSongs,
@@ -35,8 +35,8 @@ import {
     requestMissingAlbum,
     requestMixDownload,
 } from '/@/renderer/features/ndlb/bridge';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
+import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -44,41 +44,43 @@ import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { ServerType } from '/@/shared/types/domain-types';
 
-type RowState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
 type MixDownloadState = { message?: string; state: 'done' | 'error' | 'idle' | 'running' };
+type RowState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
 
 const TOP_SONGS_LIMIT = 20;
+/** A mix download that has not settled after 20 min stops being polled (yt-dlp may still finish). */
+const MIX_JOB_MAX_MS = 20 * 60 * 1000;
 
 /** MusicBrainz url-relationship types, labelled for a human. "image" is not a page: skipped. */
 const LINK_LABELS: Record<string, string> = {
-    'allmusic': 'AllMusic',
-    'bandsintown': 'Bandsintown',
+    allmusic: 'AllMusic',
+    bandsintown: 'Bandsintown',
     'bbc music page': 'BBC Music',
-    'discogs': 'Discogs',
+    discogs: 'Discogs',
     'free streaming': 'Free streaming',
+    imdb: 'IMDb',
     'last.fm': 'Last.fm',
-    'lyrics': 'Lyrics',
+    lyrics: 'Lyrics',
     'musik-sammler': 'Musik-Sammler',
-    'myspace': 'Myspace',
+    myspace: 'Myspace',
     'official homepage': 'Homepage',
     'other databases': 'Other databases',
     'purchase for download': 'Download',
     'purchase for mail-order': 'Mail order',
-    'secondhandsongs': 'SecondHandSongs',
+    secondhandsongs: 'SecondHandSongs',
+    setlistfm: 'Setlist.fm',
     'social network': 'Social',
-    'songkick': 'Songkick',
-    'soundcloud': 'SoundCloud',
-    'streaming': 'Streaming',
-    'imdb': 'IMDb',
-    'setlistfm': 'Setlist.fm',
-    'ticketing': 'Tickets',
-    'viaf': 'VIAF',
-    'vgmdb': 'VGMdb',
+    songkick: 'Songkick',
+    soundcloud: 'SoundCloud',
+    streaming: 'Streaming',
+    ticketing: 'Tickets',
+    vgmdb: 'VGMdb',
+    viaf: 'VIAF',
     'video channel': 'Video channel',
+    wikidata: 'Wikidata',
+    wikipedia: 'Wikipedia',
+    youtube: 'YouTube',
     'youtube music': 'YouTube Music',
-    'wikidata': 'Wikidata',
-    'wikipedia': 'Wikipedia',
-    'youtube': 'YouTube',
 };
 
 const LINK_PRIORITY = [
@@ -130,6 +132,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const songJobs = useRef<Record<string, number>>({});
     const songBusy = useRef<Record<string, boolean>>({});
     const mixBusy = useRef<Record<string, boolean>>({});
+    const mixStartedAt = useRef<Record<string, number>>({});
 
     useEffect(() => {
         return () => {
@@ -183,7 +186,13 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 signal,
             });
         },
-        queryKey: ['ndlb', 'artist', target?.baseUrl, artistId ? `nd:${artistId}` : `mb:${mbid}`, refreshTick],
+        queryKey: [
+            'ndlb',
+            'artist',
+            target?.baseUrl,
+            artistId ? `nd:${artistId}` : `mb:${mbid}`,
+            refreshTick,
+        ],
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
@@ -245,6 +254,17 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
         let cancelled = false;
         const timer = window.setInterval(async () => {
             for (const id of runningIds) {
+                const startedAt = mixStartedAt.current[id] || Date.now();
+                if (Date.now() - startedAt > MIX_JOB_MAX_MS) {
+                    setMixJobs((prev) => ({
+                        ...prev,
+                        [id]: {
+                            message: 'still downloading - open the library later to check',
+                            state: 'error' as const,
+                        },
+                    }));
+                    continue;
+                }
                 try {
                     const job = await fetchMixJob(target, id);
                     if (cancelled) {
@@ -398,6 +418,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 return;
             }
             mixBusy.current[mix.id] = true;
+            mixStartedAt.current[mix.id] = Date.now();
             setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'running' } }));
             try {
                 const res = await requestMixDownload(target, mix.id, { artist: artistName });
@@ -406,7 +427,10 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 } else if (res.status === 'error') {
                     setMixJobs((prev) => ({
                         ...prev,
-                        [mix.id as string]: { message: res.error || 'download failed', state: 'error' },
+                        [mix.id as string]: {
+                            message: res.error || 'download failed',
+                            state: 'error',
+                        },
                     }));
                 }
             } catch (err) {
@@ -466,16 +490,31 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
         );
     }
 
-    const resolvedFlag = (data as { resolved?: boolean } | undefined)?.resolved;
-    const candidates = (data as { candidates?: { mbid: string; name: string; disambiguation?: string; type?: string; country?: string; albumsInCommon?: number }[] } | undefined)?.candidates;
+    const resolvedFlag = (data as undefined | { resolved?: boolean })?.resolved;
+    const candidates = (
+        data as
+            | undefined
+            | {
+                  candidates?: {
+                      albumsInCommon?: number;
+                      country?: string;
+                      disambiguation?: string;
+                      mbid: string;
+                      name: string;
+                      type?: string;
+                  }[];
+              }
+    )?.candidates;
     const libraryAudioId =
-        (data as { artistId?: null | string } | undefined)?.artistId || artistId || null;
+        (data as undefined | { artistId?: null | string })?.artistId || artistId || null;
 
     // The bridge could not name this library artist: show the candidates instead of an empty page.
     if (artistId && resolvedFlag === false) {
         return (
             <div className={styles.page}>
-                <div className={styles.title}>{(data as { libraryName?: string })?.libraryName || ''}</div>
+                <div className={styles.title}>
+                    {(data as { libraryName?: string })?.libraryName || ''}
+                </div>
                 <div className={styles.info}>
                     This artist could not be matched to a MusicBrainz artist automatically. Pick the
                     right one:
@@ -502,7 +541,9 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                 <Button
                                     onClick={() =>
                                         navigate(
-                                            generatePath(AppRoute.DISCOVER_ARTIST, { mbid: c.mbid }),
+                                            generatePath(AppRoute.DISCOVER_ARTIST, {
+                                                mbid: c.mbid,
+                                            }),
                                         )
                                     }
                                     size="xs"
@@ -542,8 +583,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const sidEps = singles.filter((x) => (x.type || '').toLowerCase() === 'ep').length;
     const sidSingles = singles.length - sidEps;
     const singlesOwned = singles.filter((x) => x.owned).length;
-    const discographySource = (data as { discographySource?: string } | undefined)
-        ?.discographySource;
+    const discographySource = data?.discographySource;
     const sourceLabel =
         discographySource === 'deezer'
             ? 'via Deezer (MusicBrainz did not answer)'
@@ -560,9 +600,10 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
 
     const renderAlbumCard = (album: DiscoverAlbum, isOwned: boolean) => {
         const state = albums[album.mbid];
-        const open = isOwned && album.albumId
-            ? () => openLibraryAlbum(album.albumId as string)
-            : () => openAlbumPage(album.mbid);
+        const open =
+            isOwned && album.albumId
+                ? () => openLibraryAlbum(album.albumId as string)
+                : () => openAlbumPage(album.mbid);
 
         return (
             <div className={styles.card} key={album.mbid || `${album.title}-${album.year ?? ''}`}>
@@ -598,9 +639,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     <div className={styles.cardBottom}>
                         <Button
                             disabled={
-                                !album.mbid ||
-                                state?.state === 'pending' ||
-                                state?.state === 'done'
+                                !album.mbid || state?.state === 'pending' || state?.state === 'done'
                             }
                             onClick={() => requestOne(album)}
                             size="xs"
@@ -617,7 +656,9 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                         {state?.message ? (
                             <span
                                 className={
-                                    state.state === 'error' ? styles.requestError : styles.requestNote
+                                    state.state === 'error'
+                                        ? styles.requestError
+                                        : styles.requestNote
                                 }
                             >
                                 {state.message}
@@ -632,7 +673,6 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const renderMixRow = (mix: MixItem) => {
         const job = mix.id ? mixJobs[mix.id] : undefined;
         const state = job?.state ?? 'idle';
-        const isLibrary = mix.source === 'library';
 
         return (
             <div className={styles.mixRow} key={mix.id || mix.title}>
@@ -662,9 +702,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     </span>
                 </div>
                 <span className={styles.mixRowSlot}>
-                    {isLibrary ? (
-                        <Badge variant="default">In library</Badge>
-                    ) : state === 'done' ? (
+                    {state === 'done' ? (
                         <Badge variant="default">Saved to library</Badge>
                     ) : state === 'running' ? (
                         <span className={styles.requestNote}>Downloading…</span>
@@ -767,7 +805,9 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                         {bulk.message ? (
                             <span
                                 className={
-                                    bulk.state === 'error' ? styles.requestError : styles.requestNote
+                                    bulk.state === 'error'
+                                        ? styles.requestError
+                                        : styles.requestNote
                                 }
                             >
                                 {bulk.message}
@@ -875,10 +915,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                                 {song.title}
                                             </span>
                                             <span className={styles.songMeta}>
-                                                {[
-                                                    (song as { artist?: string }).artist,
-                                                    song.album,
-                                                ]
+                                                {[song.artist, song.album]
                                                     .filter(Boolean)
                                                     .join(' · ')}
                                             </span>
@@ -1038,9 +1075,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                             ? `${libraryMixes.length} in your library`
                             : 'nothing in the library yet'}
                         {' · '}
-                        {mixSource === 'youtube'
-                            ? 'YouTube search via mixlane'
-                            : 'Mixcloud search'}
+                        {mixSource === 'youtube' ? 'YouTube search via mixlane' : 'Mixcloud search'}
                     </span>
                     <div className={styles.mixActions}>
                         <button
@@ -1069,7 +1104,11 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                         {m.name}
                                     </span>
                                     <span className={styles.mixRowMeta}>
-                                        {[m.year, formatDur(m.durationSec), `${m.songCount ?? 0} track${(m.songCount ?? 0) === 1 ? '' : 's'}`]
+                                        {[
+                                            m.year,
+                                            formatDur(m.durationSec),
+                                            `${m.songCount ?? 0} track${(m.songCount ?? 0) === 1 ? '' : 's'}`,
+                                        ]
                                             .filter(Boolean)
                                             .join(' · ')}
                                     </span>
