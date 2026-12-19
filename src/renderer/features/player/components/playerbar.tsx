@@ -4,6 +4,7 @@ import { lazy, MouseEvent, Suspense, useState } from 'react';
 import styles from './playerbar.module.css';
 
 import {
+    remixEligible,
     RemixRButton,
     type RemixTarget,
     RemixWindow,
@@ -61,7 +62,7 @@ export const Playerbar = () => {
                     <CenterControls />
                 </div>
                 <div className={styles.rightGridItem}>
-                    {currentSong?.name ? (
+                    {currentSong?.name && remixEligible((currentSong.duration || 0) * 1000) ? (
                         <div style={{ alignItems: 'center', display: 'flex', gap: 8 }}>
                             <RemixRButton
                                 onOpen={() =>

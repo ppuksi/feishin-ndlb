@@ -35,6 +35,7 @@ import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import {
+    remixEligible,
     RemixRButton,
     type RemixTarget,
     RemixWindow,
@@ -870,15 +871,17 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                                 )}
                                             </span>
                                         </div>
-                                        <RemixRButton
-                                            onOpen={() =>
-                                                setRemixTarget({
-                                                    artist: song.artist || artistName,
-                                                    title: song.title,
-                                                })
-                                            }
-                                            title={song.title}
-                                        />
+                                        {remixEligible(song.durationMs) ? (
+                                            <RemixRButton
+                                                onOpen={() =>
+                                                    setRemixTarget({
+                                                        artist: song.artist || artistName,
+                                                        title: song.title,
+                                                    })
+                                                }
+                                                title={song.title}
+                                            />
+                                        ) : null}
                                         <PreviewButton
                                             lazy={
                                                 target

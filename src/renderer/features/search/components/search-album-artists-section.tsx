@@ -49,7 +49,12 @@ export function SearchAlbumArtistsSection({
 
     // Artists that actually hold albums first (the 15-album artist is not listed behind a
     // 0-album track credit just because Navidrome's search matched it earlier), then by name.
-    const artists = [...(data?.pages.flatMap((p) => p.albumArtists) ?? [])].sort(
+    // Track-only credits (Navidrome creates an artist for every ARTIST tag: "Armin van Buuren
+    // & DJ Shah", "Armin van Buuren, Hilight Tribe, Vini Vici", 2,600 of them) hold no albums
+    // and are dropped from the album-artist search entirely unless nothing else matched.
+    const rawArtists = data?.pages.flatMap((p) => p.albumArtists) ?? [];
+    const withAlbums = rawArtists.filter((a) => (a.albumCount ?? 0) > 0);
+    const artists = [...(withAlbums.length > 0 ? withAlbums : rawArtists)].sort(
         (a, b) =>
             (b.albumCount ?? 0) - (a.albumCount ?? 0) || (a.name || '').localeCompare(b.name || ''),
     );

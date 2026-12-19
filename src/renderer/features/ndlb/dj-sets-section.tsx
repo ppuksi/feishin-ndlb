@@ -51,6 +51,8 @@ export const DjSetsSection = ({ artistName }: { artistName: string }) => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [mixSource, setMixSource] = useState<MixSource>('youtube');
+    /** Active tab: the library's own sets ("owned") or a live search source. */
+    const [mixTab, setMixTab] = useState<'owned' | MixSource>('youtube');
     const [mixSort, setMixSort] = useState<MixSort>('top');
     const [mixLimit, setMixLimit] = useState(MIX_PAGE);
     const [mixJobs, setMixJobs] = useState<Record<string, MixJobState>>({});
@@ -94,7 +96,7 @@ export const DjSetsSection = ({ artistName }: { artistName: string }) => {
     });
 
     const mixesQuery = useQuery({
-        enabled: !!target && !!name,
+        enabled: !!target && !!name && mixTab !== 'owned',
         queryFn: ({ signal }) =>
             fetchMixes(target as BridgeTarget, `${name} dj set`, mixLimit, {
                 signal,
@@ -279,28 +281,37 @@ export const DjSetsSection = ({ artistName }: { artistName: string }) => {
         );
     };
 
+    const liveTab = mixTab === 'owned' ? null : mixTab;
+
     return (
         <section className={`${styles.section} ${styles.mixSection}`}>
             <div className={styles.sectionTitle}>
                 <span>DJ sets</span>
                 <span className={styles.source}>
-                    {libraryMixes.length > 0
+                    {liveTab === null
                         ? `${libraryMixes.length} in your library`
-                        : 'nothing in the library yet'}
-                    {' · '}
-                    {mixSource === 'youtube'
-                        ? 'YouTube search via mixlane'
-                        : mixSource === 'mixcloud'
-                          ? 'Mixcloud search'
-                          : 'SoundCloud search via yt-dlp'}
+                        : liveTab === 'youtube'
+                          ? 'YouTube search via mixlane'
+                          : liveTab === 'mixcloud'
+                            ? 'Mixcloud search'
+                            : 'SoundCloud search via yt-dlp'}
                 </span>
                 <div className={styles.mixActions}>
+                    <button
+                        className={mixTab === 'owned' ? styles.chipActive : styles.chip}
+                        onClick={() => setMixTab('owned')}
+                        title="DJ sets you own (in your library)"
+                        type="button"
+                    >
+                        Owned{libraryMixes.length > 0 ? ` (${libraryMixes.length})` : ''}
+                    </button>
                     {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
                         <button
-                            className={mixSource === src ? styles.chipActive : styles.chip}
+                            className={mixTab === src ? styles.chipActive : styles.chip}
                             key={src}
                             onClick={() => {
                                 setMixSource(src);
+                                setMixTab(src);
                                 setMixLimit(MIX_PAGE);
                             }}
                             type="button"
@@ -315,101 +326,115 @@ export const DjSetsSection = ({ artistName }: { artistName: string }) => {
                 </div>
             </div>
 
-            <div className={styles.chipRow}>
-                {(
-                    [
-                        ['top', 'Top (popular + fresh)'],
-                        ['newest', 'Newest'],
-                        ['plays', 'Most played'],
-                    ] as [MixSort, string][]
-                ).map(([key, label]) => (
-                    <button
-                        className={`${styles.chip} ${mixSort === key ? styles.chipActive : ''}`}
-                        key={key}
-                        onClick={() => setMixSort(key)}
-                        type="button"
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-
-            {libraryMixes.length > 0 ? (
-                <div className={styles.mixList}>
-                    {libraryMixes.map((m) => (
-                        <div className={styles.mixRow} key={m.albumId || m.name}>
-                            <div className={styles.mixRowCols}>
-                                {m.albumId ? (
-                                    <button
-                                        className={`${styles.mixRowTitle} ${styles.textLink}`}
-                                        onClick={() =>
-                                            navigate(
-                                                generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                                    albumId: m.albumId as string,
-                                                }),
-                                            )
-                                        }
-                                        title={`Open ${m.name}`}
-                                        type="button"
-                                    >
-                                        {m.name}
-                                    </button>
-                                ) : (
-                                    <span className={styles.mixRowTitle} title={m.name}>
-                                        {m.name}
+            {liveTab === null ? (
+                libraryMixesQuery.isLoading ? (
+                    <Spinner container size={22} />
+                ) : libraryMixes.length === 0 ? (
+                    <div className={styles.empty}>
+                        No DJ sets of this artist in your library yet.
+                    </div>
+                ) : (
+                    <div className={styles.mixList}>
+                        {libraryMixes.map((m) => (
+                            <div className={styles.mixRow} key={m.albumId || m.name}>
+                                <div className={styles.mixRowCols}>
+                                    {m.albumId ? (
+                                        <button
+                                            className={`${styles.mixRowTitle} ${styles.textLink}`}
+                                            onClick={() =>
+                                                navigate(
+                                                    generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                                        albumId: m.albumId as string,
+                                                    }),
+                                                )
+                                            }
+                                            title={`Open ${m.name}`}
+                                            type="button"
+                                        >
+                                            {m.name}
+                                        </button>
+                                    ) : (
+                                        <span className={styles.mixRowTitle} title={m.name}>
+                                            {m.name}
+                                        </span>
+                                    )}
+                                    <span className={styles.mixRowMeta}>
+                                        {[
+                                            m.year,
+                                            formatDur(m.durationSec),
+                                            `${m.songCount ?? 0} track${
+                                                (m.songCount ?? 0) === 1 ? '' : 's'
+                                            }`,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
                                     </span>
-                                )}
-                                <span className={styles.mixRowMeta}>
-                                    {[
-                                        m.year,
-                                        formatDur(m.durationSec),
-                                        `${m.songCount ?? 0} track${(m.songCount ?? 0) === 1 ? '' : 's'}`,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
+                                </div>
+                                <span className={styles.mixRowSlot}>
+                                    <LibraryAlbumPlayButton
+                                        albumId={m.albumId}
+                                        serverId={serverId}
+                                        title={m.name}
+                                    />
                                 </span>
                             </div>
-                            <span className={styles.mixRowSlot}>
-                                <LibraryAlbumPlayButton
-                                    albumId={m.albumId}
-                                    serverId={serverId}
-                                    title={m.name}
-                                />
-                            </span>
-                        </div>
-                    ))}
-                </div>
-            ) : null}
-
-            {mixesQuery.isLoading ? (
-                <Spinner container size={22} />
-            ) : mixesQuery.error || mixesQuery.data?.error ? (
-                <div className={styles.info}>
-                    DJ set search failed:{' '}
-                    {mixesQuery.error instanceof Error
-                        ? mixesQuery.error.message
-                        : mixesQuery.data?.error || 'unknown'}
-                </div>
-            ) : liveMixes.length === 0 ? (
-                <div className={styles.empty}>No full sets found for this artist.</div>
+                        ))}
+                    </div>
+                )
             ) : (
-                <div className={styles.mixList}>{liveMixes.map(renderMixRow)}</div>
-            )}
+                <>
+                    <div className={styles.chipRow}>
+                        {(
+                            [
+                                ['top', 'Top (popular + fresh)'],
+                                ['newest', 'Newest'],
+                                ['plays', 'Most played'],
+                            ] as [MixSort, string][]
+                        ).map(([key, label]) => (
+                            <button
+                                className={`${styles.chip} ${
+                                    mixSort === key ? styles.chipActive : ''
+                                }`}
+                                key={key}
+                                onClick={() => setMixSort(key)}
+                                type="button"
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
 
-            {canShowMore ? (
-                <div>
-                    <Button
-                        disabled={mixesQuery.isFetching}
-                        onClick={() => setMixLimit(MIX_MAX)}
-                        size="xs"
-                        variant="subtle"
-                    >
-                        {mixesQuery.isFetching
-                            ? 'Loading…'
-                            : `Show more (${liveMixesRaw.length} found)`}
-                    </Button>
-                </div>
-            ) : null}
+                    {mixesQuery.isLoading ? (
+                        <Spinner container size={22} />
+                    ) : mixesQuery.error || mixesQuery.data?.error ? (
+                        <div className={styles.info}>
+                            DJ set search failed:{' '}
+                            {mixesQuery.error instanceof Error
+                                ? mixesQuery.error.message
+                                : mixesQuery.data?.error || 'unknown'}
+                        </div>
+                    ) : liveMixes.length === 0 ? (
+                        <div className={styles.empty}>No full sets found for this artist.</div>
+                    ) : (
+                        <div className={styles.mixList}>{liveMixes.map(renderMixRow)}</div>
+                    )}
+
+                    {canShowMore ? (
+                        <div>
+                            <Button
+                                disabled={mixesQuery.isFetching}
+                                onClick={() => setMixLimit(MIX_MAX)}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                {mixesQuery.isFetching
+                                    ? 'Loading…'
+                                    : `Show more (${liveMixesRaw.length} found)`}
+                            </Button>
+                        </div>
+                    ) : null}
+                </>
+            )}
         </section>
     );
 };

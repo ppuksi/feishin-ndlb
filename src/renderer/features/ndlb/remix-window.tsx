@@ -31,6 +31,49 @@ export interface RemixTarget {
     title: string;
 }
 
+/** A long track is a DJ set / continuous mix, not a song with remixes: no golden R for it. */
+export const REMIX_MAX_TRACK_MS = 15 * 60 * 1000;
+
+/** True when a track is short enough to be worth a remix lookup (unknown length counts as yes). */
+export const remixEligible = (durationMs?: null | number): boolean =>
+    !durationMs || durationMs < REMIX_MAX_TRACK_MS;
+
+type RemixSort = 'az' | 'library' | 'newest' | 'short';
+
+const REMIX_SORTS: [RemixSort, string, string][] = [
+    ['library', 'Library first', 'Owned variants first, then by source'],
+    ['newest', 'Newest', 'Newest release year first (rows without a year sink)'],
+    ['az', 'A–Z', 'Title, alphabetical'],
+    ['short', 'Shortest', 'Shortest variant first'],
+];
+
+const sortRemixes = (rows: RemixItem[], sort: RemixSort): RemixItem[] => {
+    const rank = (r: RemixItem): number => (r.owned ? 0 : r.preview ? 1 : 2);
+    const list = [...rows];
+
+    if (sort === 'az') {
+        return list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    }
+    if (sort === 'short') {
+        return list.sort(
+            (a, b) =>
+                rank(a) - rank(b) ||
+                (a.durationMs || 0) - (b.durationMs || 0) ||
+                (a.title || '').localeCompare(b.title || ''),
+        );
+    }
+    if (sort === 'newest') {
+        return list.sort(
+            (a, b) =>
+                rank(a) - rank(b) ||
+                (b.year || '').localeCompare(a.year || '') ||
+                (a.title || '').localeCompare(b.title || ''),
+        );
+    }
+
+    return list.sort((a, b) => rank(a) - rank(b) || (a.title || '').localeCompare(b.title || ''));
+};
+
 /** Lowercase, accent-folded, punctuation-free key. */
 const normKey = (value: string): string =>
     (value || '')
@@ -89,6 +132,7 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
     const server = useCurrentServer();
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [jobs, setJobs] = useState<Record<string, FetchProgress>>({});
+    const [sort, setSort] = useState<RemixSort>('library');
     const busy = useRef<Record<string, boolean>>({});
     const alive = useRef(true);
 
@@ -147,7 +191,7 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
             try {
                 await fetchSingleTrack(
                     target,
-                    item.artist || artist,
+                    artist,
                     item.title,
                     (next) => {
                         if (alive.current) {
@@ -173,7 +217,10 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
         [artist, target],
     );
 
-    const items = (remixQuery.data?.items ?? []).filter((it) => keepVariant(it, artist, title));
+    const items = sortRemixes(
+        (remixQuery.data?.items ?? []).filter((it) => keepVariant(it, artist, title)),
+        sort,
+    );
 
     return (
         <div
@@ -216,69 +263,92 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                     ) : items.length === 0 ? (
                         <span className={styles.empty}>No remixes found for this track.</span>
                     ) : (
-                        <div className={styles.remixRows}>
-                            {items.map((rx) => {
-                                const key = `${rx.title}|${rx.artist}`;
-                                const job = jobs[key];
-                                const pending = job?.state === 'pending';
-                                const done = job?.state === 'success';
+                        <>
+                            <div className={styles.chipRow}>
+                                {REMIX_SORTS.map(([key, label, hint]) => (
+                                    <button
+                                        className={`${styles.chip} ${
+                                            sort === key ? styles.chipActive : ''
+                                        }`}
+                                        key={key}
+                                        onClick={() => setSort(key)}
+                                        title={hint}
+                                        type="button"
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                                <span className={styles.source}>
+                                    {items.length} variant{items.length === 1 ? '' : 's'}
+                                </span>
+                            </div>
+                            <div className={styles.remixRows}>
+                                {items.map((rx) => {
+                                    const key = `${rx.title}|${rx.artist}`;
+                                    const job = jobs[key];
+                                    const pending = job?.state === 'pending';
+                                    const done = job?.state === 'success';
 
-                                return (
-                                    <div className={styles.remixDialogRow} key={key}>
-                                        <div className={styles.songCols}>
-                                            <span className={styles.songName} title={rx.title}>
-                                                {rx.title}
-                                            </span>
-                                            <span className={styles.songMeta}>
-                                                {[
-                                                    rx.artist || artist,
-                                                    rx.album,
-                                                    rx.durationMs
-                                                        ? `${Math.floor(rx.durationMs / 60000)}:${String(
-                                                              Math.floor(
-                                                                  (rx.durationMs % 60000) / 1000,
-                                                              ),
-                                                          ).padStart(2, '0')}`
-                                                        : '',
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </span>
-                                        </div>
-                                        <PreviewButton
-                                            lazy={
-                                                target && rx.deezerId
-                                                    ? () =>
-                                                          fetchFreshPreview(
-                                                              target,
-                                                              rx.deezerId as string,
-                                                          )
-                                                    : undefined
-                                            }
-                                            title={rx.title}
-                                            url={rx.preview}
-                                        />
-                                        {rx.owned || done ? (
-                                            <Badge variant="default">In library</Badge>
-                                        ) : (
-                                            <RemixRButton
-                                                label={`Fetch ${rx.title} into the library`}
-                                                onOpen={() => fetchRemix(rx)}
+                                    return (
+                                        <div className={styles.remixDialogRow} key={key}>
+                                            <div className={styles.songCols}>
+                                                <span className={styles.songName} title={rx.title}>
+                                                    {rx.title}
+                                                </span>
+                                                <span className={styles.songMeta}>
+                                                    {[
+                                                        rx.artist || artist,
+                                                        rx.album,
+                                                        rx.durationMs
+                                                            ? `${Math.floor(rx.durationMs / 60000)}:${String(
+                                                                  Math.floor(
+                                                                      (rx.durationMs % 60000) /
+                                                                          1000,
+                                                                  ),
+                                                              ).padStart(2, '0')}`
+                                                            : '',
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </span>
+                                            </div>
+                                            <PreviewButton
+                                                lazy={
+                                                    target && rx.deezerId
+                                                        ? () =>
+                                                              fetchFreshPreview(
+                                                                  target,
+                                                                  rx.deezerId as string,
+                                                              )
+                                                        : undefined
+                                                }
                                                 title={rx.title}
+                                                url={rx.preview}
                                             />
-                                        )}
-                                        {pending ? (
-                                            <span className={styles.requestNote}>
-                                                {job?.label || 'Fetching…'}
-                                            </span>
-                                        ) : null}
-                                        {job?.state === 'error' ? (
-                                            <span className={styles.requestError}>{job.label}</span>
-                                        ) : null}
-                                    </div>
-                                );
-                            })}
-                        </div>
+                                            {rx.owned || done ? (
+                                                <Badge variant="default">In library</Badge>
+                                            ) : (
+                                                <RemixRButton
+                                                    label={`Fetch ${rx.title} into the library`}
+                                                    onOpen={() => fetchRemix(rx)}
+                                                    title={rx.title}
+                                                />
+                                            )}
+                                            {pending ? (
+                                                <span className={styles.requestNote}>
+                                                    {job?.label || 'Fetching…'}
+                                                </span>
+                                            ) : null}
+                                            {job?.state === 'error' ? (
+                                                <span className={styles.requestError}>
+                                                    {job.label}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

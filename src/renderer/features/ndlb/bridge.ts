@@ -523,7 +523,9 @@ export interface RemixItem {
     durationMs?: number;
     owned?: boolean;
     preview?: string;
+    source?: string;
     title: string;
+    year?: string;
 }
 
 /** GET /remixes?title=&artist=&limit=10 — remix/extended variants of a track. */

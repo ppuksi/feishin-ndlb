@@ -171,6 +171,19 @@ const DiscoverPage = () => {
         [navigate],
     );
 
+    // A row without a MusicBrainz id (musicdb graph edges carry some name-only artists, e.g.
+    // "Sander van doorn") opens the name lookup route instead of being a dead click.
+    const openDiscoverArtist = useCallback(
+        (row: DiscoverArtistRow) => {
+            if (row.mbid) {
+                openDetail(row.mbid);
+            } else if (row.name) {
+                navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(row.name)}`);
+            }
+        },
+        [navigate, openDetail],
+    );
+
     const playSongs = useCallback((songs: Song[], index: number) => {
         usePlayerStore.getState().setQueue(songs, index);
     }, []);
@@ -387,7 +400,7 @@ const DiscoverPage = () => {
                             const req = requests[row.mbid];
 
                             return (
-                                <div className={styles.card} key={row.mbid}>
+                                <div className={styles.card} key={row.mbid || row.name}>
                                     <div className={styles.cardImageBox}>
                                         <img
                                             alt={row.name}
@@ -407,7 +420,7 @@ const DiscoverPage = () => {
                                     <div className={styles.cardTop}>
                                         <button
                                             className={`${styles.cardName} ${styles.clickable}`}
-                                            onClick={() => openDetail(row.mbid)}
+                                            onClick={() => openDiscoverArtist(row)}
                                             title={`Open ${row.name} (bio, discography)`}
                                             type="button"
                                         >
@@ -445,7 +458,7 @@ const DiscoverPage = () => {
                                                 .join(' · ')}
                                         </div>
                                     ) : null}
-                                    {!row.owned ? (
+                                    {!row.owned && row.mbid ? (
                                         <div className={styles.cardBottom}>
                                             <Button
                                                 disabled={

@@ -23,6 +23,7 @@ import {
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import {
+    remixEligible,
     RemixRButton,
     type RemixTarget,
     RemixWindow,
@@ -395,15 +396,17 @@ const DiscoverAlbumPage = () => {
                                             {formatMs(track.lengthMs)}
                                         </span>
                                     </div>
-                                    <RemixRButton
-                                        onOpen={() =>
-                                            setRemixTarget({
-                                                artist: artistName,
-                                                title: track.title,
-                                            })
-                                        }
-                                        title={track.title}
-                                    />
+                                    {remixEligible(track.lengthMs) ? (
+                                        <RemixRButton
+                                            onOpen={() =>
+                                                setRemixTarget({
+                                                    artist: artistName,
+                                                    title: track.title,
+                                                })
+                                            }
+                                            title={track.title}
+                                        />
+                                    ) : null}
                                     {track.owned ? (
                                         <Badge variant="default">In library</Badge>
                                     ) : (
