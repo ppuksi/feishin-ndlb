@@ -24,6 +24,7 @@ import {
     artistImageUrl,
     type BridgeTarget,
     type DiscoverArtistRow,
+    type DiscoverMode,
     fetchDiscover,
     loadBridgeTarget,
     requestArtist,
@@ -53,6 +54,8 @@ const DiscoverPage = () => {
     const [explicit, setExplicit] = useState<null | { id?: string; nonce: number }>(null);
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
     const [artistTerm, setArtistTerm] = useState('');
+    const [mode, setMode] = useState<DiscoverMode>('balanced');
+    const [roll, setRoll] = useState(0);
     const deferredTerm = useDeferredValue(artistTerm);
     const term = deferredTerm.trim();
 
@@ -80,8 +83,20 @@ const DiscoverPage = () => {
     const discoverQuery = useQuery({
         enabled: target !== null && target !== undefined && server?.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) =>
-            fetchDiscover(target as BridgeTarget, requestedSeed || undefined, { signal }),
-        queryKey: ['ndlb', 'discover', target?.baseUrl, requestedSeed ?? 'random', nonce],
+            fetchDiscover(target as BridgeTarget, requestedSeed || undefined, {
+                mode,
+                nonce: roll,
+                signal,
+            }),
+        queryKey: [
+            'ndlb',
+            'discover',
+            target?.baseUrl,
+            requestedSeed ?? 'random',
+            nonce,
+            mode,
+            roll,
+        ],
         retry: 1,
         staleTime: 60000,
     });
@@ -232,11 +247,39 @@ const DiscoverPage = () => {
         }
 
         if (discoverQuery.data?.pending) {
-            return 'ListenBrainz is answering, check back in a moment.';
+            return 'The explore engine is warming up, check back in a moment.';
         }
 
         return null;
     }, [discoverReady, discoverQuery.data, discoverQuery.error, discoverQuery.isLoading]);
+
+    const pinSeed = (next: DiscoverMode) => {
+        setMode(next);
+        if (seedId) {
+            // keep the same seed while comparing modes
+            setExplicit({ id: seedId, nonce: (explicit?.nonce ?? 0) + 1 });
+        }
+    };
+
+    const formatFans = (n?: null | number): string => {
+        if (n === null || n === undefined) {
+            return '';
+        }
+        if (n >= 1000000) {
+            return `${(n / 1000000).toFixed(1)}M`;
+        }
+        if (n >= 1000) {
+            return `${(n / 1000).toFixed(1)}k`;
+        }
+        return String(n);
+    };
+
+    const reasonOf = (row: DiscoverArtistRow): string => {
+        if (typeof row.reason === 'string') {
+            return row.reason;
+        }
+        return row.reason?.text || row.comment || '';
+    };
 
     return (
         <div className={styles.page}>
@@ -314,8 +357,40 @@ const DiscoverPage = () => {
 
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
-                    <span>Similar artists</span>
-                    <span className={styles.source}>via ListenBrainz</span>
+                    <span>Similar but not obvious</span>
+                    <span className={styles.source}>
+                        {discoverQuery.data?.source === 'musicdb'
+                            ? `via musicdb explore · ${mode}`
+                            : 'via ListenBrainz'}
+                    </span>
+                </div>
+                <div className={styles.chipRow}>
+                    {(['conservative', 'balanced', 'adventurous'] as DiscoverMode[]).map((m) => (
+                        <button
+                            className={`${styles.chip} ${m === mode ? styles.chipActive : ''}`}
+                            key={m}
+                            onClick={() => pinSeed(m)}
+                            title={
+                                m === 'conservative'
+                                    ? 'Close neighbours, library allowed'
+                                    : m === 'adventurous'
+                                      ? 'Deep cuts, low listener counts, unowned first'
+                                      : 'Same ballpark, the obvious top artists cut'
+                            }
+                            type="button"
+                        >
+                            {m}
+                        </button>
+                    ))}
+                    <button
+                        className={styles.chip}
+                        onClick={() => setRoll((n) => n + 1)}
+                        title="Another set from the same seed"
+                        type="button"
+                    >
+                        Reshuffle suggestions
+                    </button>
+                    {discoverQuery.isFetching ? <Spinner size={16} /> : null}
                 </div>
                 {discoverQuery.isLoading ? (
                     <Spinner container size={22} />
@@ -366,8 +441,25 @@ const DiscoverPage = () => {
                                             </span>
                                         ) : null}
                                     </div>
-                                    {row.comment ? (
-                                        <div className={styles.comment}>{row.comment}</div>
+                                    {reasonOf(row) ? (
+                                        <div className={styles.comment}>{reasonOf(row)}</div>
+                                    ) : null}
+                                    {row.tier || row.nbFan || row.newRelease ? (
+                                        <div className={styles.comment}>
+                                            {[
+                                                row.tier
+                                                    ? row.tier === 'deep_cut'
+                                                        ? 'deep cut'
+                                                        : row.tier
+                                                    : '',
+                                                row.nbFan
+                                                    ? `${formatFans(row.nbFan)} listeners`
+                                                    : '',
+                                                row.newRelease ? 'new release' : '',
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </div>
                                     ) : null}
                                     {!row.owned ? (
                                         <div className={styles.cardBottom}>

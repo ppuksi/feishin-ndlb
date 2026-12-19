@@ -19,6 +19,7 @@ import {
     fetchCharts,
     fetchFreshPreview,
     fetchGenre,
+    fetchGenreHub,
     fetchLibPreview,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
@@ -89,6 +90,14 @@ const DiscoverTagPage = () => {
         staleTime: 30 * 60 * 1000,
     });
 
+    const hubQuery = useQuery({
+        enabled: canQuery,
+        queryFn: ({ signal }) => fetchGenreHub(target as BridgeTarget, tag, { limit: 12, signal }),
+        queryKey: ['ndlb', 'genre-hub', target?.baseUrl, tag],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
+    });
+
     const mapped = TAG_CHART_ALIASES[tag.trim().toLowerCase()];
     const mappedGenre = mapped?.genre || '';
 
@@ -129,6 +138,10 @@ const DiscoverTagPage = () => {
     const data = query.data;
     const artists = data?.artists ?? [];
     const chartItems = chartQuery.data?.items ?? [];
+    const hub = hubQuery.data;
+    const hubNew = hub?.new ?? [];
+    const hubGenres = hub?.similar_genres ?? [];
+    const hubMovers = hub?.hot?.movers ?? [];
 
     const openArtist = (mbid: string) => {
         navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid }));
@@ -229,6 +242,107 @@ const DiscoverTagPage = () => {
                                         </div>
                                     ))}
                                 </div>
+                            )}
+                        </section>
+                    ) : null}
+
+                    {hubNew.length > 0 ? (
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>New in {tag}</span>
+                                <span className={styles.source}>releases in the last 180 days</span>
+                            </div>
+                            <div className={styles.songList}>
+                                {hubNew.map((r) => (
+                                    <div
+                                        className={styles.songRowStatic}
+                                        key={r.rgMbid || `${r.title}-${r.year}`}
+                                    >
+                                        <div className={styles.songCols}>
+                                            <span className={styles.songName}>{r.title}</span>
+                                            <span className={styles.songMeta}>
+                                                {[r.artist, r.year].filter(Boolean).join(' · ')}
+                                            </span>
+                                        </div>
+                                        {r.owned ? (
+                                            <Badge variant="default">In library</Badge>
+                                        ) : null}
+                                        <Button
+                                            disabled={!r.rgMbid}
+                                            onClick={() =>
+                                                r.rgMbid &&
+                                                navigate(
+                                                    generatePath(AppRoute.DISCOVER_ALBUM, {
+                                                        rgMbid: r.rgMbid,
+                                                    }),
+                                                )
+                                            }
+                                            size="xs"
+                                            variant="subtle"
+                                        >
+                                            Open
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    ) : null}
+
+                    {hubGenres.length > 0 ? (
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Similar genres</span>
+                                <span className={styles.source}>tag co-occurrence</span>
+                            </div>
+                            <div className={styles.chipRow}>
+                                {hubGenres.map((g) => (
+                                    <button
+                                        className={styles.chip}
+                                        key={g.tag}
+                                        onClick={() =>
+                                            navigate(
+                                                `${AppRoute.DISCOVER_TAG}?tag=${encodeURIComponent(
+                                                    g.tag || '',
+                                                )}`,
+                                            )
+                                        }
+                                        type="button"
+                                    >
+                                        {g.tag}
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    ) : null}
+
+                    {hubMovers.length > 0 || hub?.hot?.note ? (
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Hot</span>
+                                <span className={styles.source}>chart movers</span>
+                            </div>
+                            {hubMovers.length > 0 ? (
+                                <div className={styles.songList}>
+                                    {hubMovers.map((m, i) => (
+                                        <div
+                                            className={styles.songRowStatic}
+                                            key={`${m.title || m.artist}-${i}`}
+                                        >
+                                            <div className={styles.songCols}>
+                                                <span className={styles.songName}>
+                                                    {m.title || m.artist}
+                                                </span>
+                                                <span className={styles.songMeta}>
+                                                    {[m.artist, m.rank ? `#${m.rank}` : '']
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className={styles.info}>{hub?.hot?.note}</div>
                             )}
                         </section>
                     ) : null}

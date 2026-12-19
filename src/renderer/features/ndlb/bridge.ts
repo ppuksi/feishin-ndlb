@@ -274,13 +274,25 @@ export interface DiscoverArtistInfo {
 
 export interface DiscoverArtistRow {
     albumCount: number;
+    albumCountInDb?: number;
     artistId: null | string;
     comment?: string;
     matchedBy?: 'mbid' | 'name' | null;
     mbid: string;
     name: string;
+    nbFan?: null | number;
+    newRelease?: boolean;
     owned: boolean;
+    /** explore-engine explanation: shared tags / graph circle / listeners line */
+    reason?: DiscoverReason | string;
     score: number;
+    tier?: string;
+}
+
+export interface DiscoverReason {
+    kind?: string;
+    tags?: string[];
+    text?: string;
 }
 
 export interface DiscoverResponse {
@@ -288,7 +300,9 @@ export interface DiscoverResponse {
     artist: { id?: string; mbid?: null | string; name?: string };
     error?: string;
     generatedAt?: null | number;
+    mode?: string;
     pending?: boolean;
+    scoreScale?: string;
     similar: DiscoverArtistRow[];
     source?: string;
     stale?: boolean;
@@ -697,12 +711,21 @@ const discoverCache = new Map<string, { at: number; data: DiscoverResponse }>();
  * bridge picks. The bridge answers from its ListenBrainz cache instantly; this map only spares
  * the round trip on quick back-and-forth navigation. A random seed is never cached here.
  */
+export type DiscoverMode = 'adventurous' | 'balanced' | 'conservative';
+
 export const fetchDiscover = async (
     target: BridgeTarget,
     artistId?: string,
-    opts?: { refresh?: boolean; signal?: AbortSignal },
+    opts?: {
+        mode?: DiscoverMode;
+        nonce?: number;
+        refresh?: boolean;
+        signal?: AbortSignal;
+    },
 ): Promise<DiscoverResponse> => {
-    const cacheKey = artistId ? `${target.baseUrl}|${artistId}` : null;
+    const cacheKey = artistId
+        ? `${target.baseUrl}|${artistId}|${opts?.mode || ''}|${opts?.nonce || 0}`
+        : null;
 
     if (cacheKey && !opts?.refresh) {
         const hit = discoverCache.get(cacheKey);
@@ -720,6 +743,14 @@ export const fetchDiscover = async (
 
     if (opts?.refresh) {
         params.set('refresh', '1');
+    }
+
+    if (opts?.mode) {
+        params.set('mode', opts.mode);
+    }
+
+    if (opts?.nonce) {
+        params.set('nonce', String(opts.nonce));
     }
 
     const query = params.toString();
@@ -1172,4 +1203,106 @@ export const fetchGenre = async (
     }
 
     return data ?? {};
+};
+
+/* ---------------------------------------------------------------------------------------------
+ * v11 explore engine: similar albums (album page) + genre hub (tag page).
+ * Shapes: docs/vera-discovery-engine-20261219.md §7 (musicdb -> bridge proxies).
+ * ------------------------------------------------------------------------------------------- */
+
+export interface SimilarAlbumItem {
+    albumId?: null | string;
+    artist?: string;
+    artistMbid?: string;
+    cover?: string;
+    owned?: boolean;
+    reason?: string;
+    rgMbid: string;
+    score?: number;
+    title: string;
+    type?: string;
+    year?: string;
+}
+
+export interface SimilarAlbumsResponse {
+    error?: string;
+    items: SimilarAlbumItem[];
+    pending?: boolean;
+    seed?: { artist?: string; artistMbid?: string; rgMbid?: string; title?: string; year?: string };
+}
+
+export const fetchSimilarAlbums = async (
+    target: BridgeTarget,
+    rgMbid: string,
+    opts?: { limit?: number; mode?: DiscoverMode; nonce?: number; signal?: AbortSignal },
+): Promise<SimilarAlbumsResponse> => {
+    const params = new URLSearchParams({ rg: rgMbid });
+
+    if (opts?.limit) {
+        params.set('limit', String(opts.limit));
+    }
+
+    if (opts?.mode) {
+        params.set('mode', opts.mode);
+    }
+
+    if (opts?.nonce) {
+        params.set('nonce', String(opts.nonce));
+    }
+
+    const res = await fetch(`${target.baseUrl}/similar-albums?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+
+    if (!res.ok) {
+        throw new Error(`bridge ${res.status}`);
+    }
+
+    return ((await res.json()) ?? { items: [] }) as SimilarAlbumsResponse;
+};
+
+export interface GenreHubNewRelease {
+    albumId?: null | string;
+    artist?: string;
+    artistMbid?: string;
+    firstRelease?: string;
+    owned?: boolean;
+    rgMbid?: string;
+    title?: string;
+    year?: string;
+}
+
+export interface GenreHubResponse {
+    artists?: { albumCount?: number; mbid?: string; name?: string; owned?: boolean }[];
+    cached?: boolean;
+    error?: string;
+    hot?: { movers?: { artist?: string; rank?: number; title?: string }[]; note?: string };
+    new?: GenreHubNewRelease[];
+    pending?: boolean;
+    similar_genres?: { co?: number; lift?: number; tag?: string }[];
+    tag?: string;
+}
+
+export const fetchGenreHub = async (
+    target: BridgeTarget,
+    tag: string,
+    opts?: { limit?: number; signal?: AbortSignal },
+): Promise<GenreHubResponse> => {
+    const params = new URLSearchParams({ tag });
+
+    if (opts?.limit) {
+        params.set('limit', String(opts.limit));
+    }
+
+    const res = await fetch(`${target.baseUrl}/genre-hub?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+
+    if (!res.ok) {
+        throw new Error(`bridge ${res.status}`);
+    }
+
+    return ((await res.json()) ?? {}) as GenreHubResponse;
 };

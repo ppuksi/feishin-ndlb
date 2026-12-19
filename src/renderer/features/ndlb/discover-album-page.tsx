@@ -18,6 +18,7 @@ import styles from './discover.module.css';
 import {
     type BridgeTarget,
     fetchAlbumDetail,
+    fetchSimilarAlbums,
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
@@ -113,6 +114,16 @@ const DiscoverAlbumPage = () => {
     const data = detailQuery.data;
     const album = data?.album;
 
+    const similarQuery = useQuery({
+        enabled: !!target && !!rgMbid && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) =>
+            fetchSimilarAlbums(target as BridgeTarget, rgMbid as string, { limit: 8, signal }),
+        queryKey: ['ndlb', 'similar-albums', target?.baseUrl, rgMbid],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
+    });
+    const similarAlbums = similarQuery.data?.items ?? [];
+
     const openArtist = useCallback(
         (artistMbid: string) => {
             navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid: artistMbid }));
@@ -162,11 +173,17 @@ const DiscoverAlbumPage = () => {
             trackJobs.current[key] = generation;
             const alive = () => trackJobs.current[key] === generation;
             try {
-                await fetchSingleTrack(target, artistName, title, (next) => {
-                    if (alive()) {
-                        setTracks((prev) => ({ ...prev, [key]: next }));
-                    }
-                }, alive);
+                await fetchSingleTrack(
+                    target,
+                    artistName,
+                    title,
+                    (next) => {
+                        if (alive()) {
+                            setTracks((prev) => ({ ...prev, [key]: next }));
+                        }
+                    },
+                    alive,
+                );
             } finally {
                 trackBusy.current[key] = false;
             }
@@ -318,7 +335,9 @@ const DiscoverAlbumPage = () => {
                         {request.message ? (
                             <span
                                 className={
-                                    request.state === 'error' ? styles.requestError : styles.requestNote
+                                    request.state === 'error'
+                                        ? styles.requestError
+                                        : styles.requestNote
                                 }
                             >
                                 {request.message}
@@ -349,7 +368,9 @@ const DiscoverAlbumPage = () => {
                     </span>
                 </div>
                 {trackList.length === 0 ? (
-                    <div className={styles.empty}>MusicBrainz lists no tracks for this release.</div>
+                    <div className={styles.empty}>
+                        MusicBrainz lists no tracks for this release.
+                    </div>
                 ) : (
                     <div className={styles.songList}>
                         {trackList.map((track, index) => {
@@ -397,6 +418,74 @@ const DiscoverAlbumPage = () => {
                     </div>
                 )}
             </section>
+
+            {similarAlbums.length > 0 ? (
+                <section className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Similar albums</span>
+                        <span className={styles.source}>
+                            same ballpark · era, tags, related artists
+                        </span>
+                    </div>
+                    <div className={styles.grid}>
+                        {similarAlbums.map((item) => {
+                            const open =
+                                item.owned && item.albumId
+                                    ? () => openLibraryAlbum(item.albumId as string)
+                                    : () =>
+                                          navigate(
+                                              generatePath(AppRoute.DISCOVER_ALBUM, {
+                                                  rgMbid: item.rgMbid,
+                                              }),
+                                          );
+
+                            return (
+                                <div className={styles.card} key={item.rgMbid}>
+                                    <button
+                                        className={styles.albumCoverBox}
+                                        onClick={open}
+                                        title={item.title}
+                                        type="button"
+                                    >
+                                        {item.cover ? (
+                                            <img
+                                                alt={item.title}
+                                                className={styles.cardImage}
+                                                onError={(e) => {
+                                                    (
+                                                        e.currentTarget as HTMLImageElement
+                                                    ).style.display = 'none';
+                                                }}
+                                                src={item.cover}
+                                            />
+                                        ) : null}
+                                    </button>
+                                    <div className={styles.cardTop}>
+                                        <button
+                                            className={`${styles.cardName} ${styles.clickable}`}
+                                            onClick={open}
+                                            type="button"
+                                        >
+                                            {item.title}
+                                        </button>
+                                        {item.owned ? (
+                                            <Badge variant="default">In library</Badge>
+                                        ) : null}
+                                    </div>
+                                    <div className={styles.comment}>
+                                        {[item.artist, item.year, item.type]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </div>
+                                    {item.reason ? (
+                                        <div className={styles.comment}>{item.reason}</div>
+                                    ) : null}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            ) : null}
         </div>
     );
 };
