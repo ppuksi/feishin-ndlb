@@ -162,7 +162,13 @@ const DiscoverChartsPage = () => {
 
     const chartsQuery = useQuery({
         enabled: canQuery && !isMovers,
-        queryFn: ({ signal }) => fetchCharts(target as BridgeTarget, genre, 50, { signal }),
+        queryFn: ({ signal }) =>
+            fetchCharts(
+                target as BridgeTarget,
+                genre,
+                genre.startsWith('beatport') || genre.startsWith('traxsource') ? 100 : 50,
+                { signal },
+            ),
         queryKey: ['ndlb', 'charts', target?.baseUrl, genre],
         retry: 1,
         staleTime: 10 * 60 * 1000,
@@ -385,7 +391,7 @@ const DiscoverChartsPage = () => {
                         <span className={styles.source}>
                             {moversQuery.data?.enough
                                 ? `${moversQuery.data.date} vs ${moversQuery.data.against} · new ${moversQuery.data.new ?? 0} · up ${moversQuery.data.up ?? 0} · down ${moversQuery.data.down ?? 0} · gone ${moversQuery.data.gone ?? 0}`
-                                : `${moversQuery.data?.trackedDays ?? 0} day(s) tracked`}
+                                : `${moversQuery.data?.trackedDays ?? 0} day${(moversQuery.data?.trackedDays ?? 0) === 1 ? '' : 's'} tracked`}
                         </span>
                     </div>
                     {moversQuery.isLoading ? (
@@ -452,13 +458,15 @@ const DiscoverChartsPage = () => {
                             : charts?.source === 'kworb-spotify'
                               ? 'kworb.net / Spotify chart'
                               : charts?.source === 'traxsource'
-                                ? 'traxsource.com chart · Android-UA fetch'
+                                ? 'traxsource.com chart'
                                 : charts?.source === 'beatport'
-                                  ? 'beatport.com chart · Android-UA headful fetch'
+                                  ? 'beatport.com chart'
                                   : charts?.source === 'beatport-releases'
-                                    ? 'beatport.com Top 100 Releases · Android-UA headful fetch'
+                                    ? 'beatport.com releases chart'
                                   : 'Deezer chart'}
-                        {charts?.count ? ` · ${charts.count} tracks` : ''}
+                        {charts?.count
+                            ? ` · ${charts.count} ${charts?.source === 'beatport-releases' ? 'releases' : 'tracks'}`
+                            : ''}
                     </span>
                 </div>
                 {chartsQuery.isLoading ? (

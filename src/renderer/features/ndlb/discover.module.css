@@ -71,7 +71,7 @@
 .source {
     font-weight: 400;
     font-size: 0.8rem;
-    opacity: 0.6;
+    opacity: 0.72;
 }
 
 .grid {
@@ -481,7 +481,8 @@ button.albumCoverBox:not(:disabled) {
 .genreRows {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
+    padding-bottom: 4px;
 }
 
 .genre-row,
@@ -489,15 +490,25 @@ button.albumCoverBox:not(:disabled) {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    align-items: center;
+    align-items: flex-start;
+}
+
+.genre-row + .genre-row,
+.genreRow + .genreRow {
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
 }
 
 .genre-group,
 .genreGroup {
-    width: 82px;
+    flex: none;
+    min-width: 108px;
+    padding-top: 4px;
     font-size: 0.72rem;
+    line-height: 1.2;
     text-transform: uppercase;
-    opacity: 0.55;
+    white-space: nowrap;
+    opacity: 0.6;
 }
 
 .chart-row-wrap,
@@ -528,10 +539,10 @@ button.albumCoverBox:not(:disabled) {
 .chart-rank,
 .chartRank {
     flex: none;
-    width: 22px;
+    width: 24px;
     font-size: 0.78rem;
     text-align: right;
-    opacity: 0.55;
+    opacity: 0.78;
 }
 
 .chart-cover,
