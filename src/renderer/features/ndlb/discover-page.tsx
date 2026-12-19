@@ -261,19 +261,6 @@ const DiscoverPage = () => {
         }
     };
 
-    const formatFans = (n?: null | number): string => {
-        if (n === null || n === undefined) {
-            return '';
-        }
-        if (n >= 1000000) {
-            return `${(n / 1000000).toFixed(1)}M`;
-        }
-        if (n >= 1000) {
-            return `${(n / 1000).toFixed(1)}k`;
-        }
-        return String(n);
-    };
-
     const reasonOf = (row: DiscoverArtistRow): string => {
         if (typeof row.reason === 'string') {
             return row.reason;
@@ -444,16 +431,13 @@ const DiscoverPage = () => {
                                     {reasonOf(row) ? (
                                         <div className={styles.comment}>{reasonOf(row)}</div>
                                     ) : null}
-                                    {row.tier || row.nbFan || row.newRelease ? (
+                                    {row.tier || row.newRelease ? (
                                         <div className={styles.comment}>
                                             {[
                                                 row.tier
                                                     ? row.tier === 'deep_cut'
                                                         ? 'deep cut'
                                                         : row.tier
-                                                    : '',
-                                                row.nbFan
-                                                    ? `${formatFans(row.nbFan)} listeners`
                                                     : '',
                                                 row.newRelease ? 'new release' : '',
                                             ]
