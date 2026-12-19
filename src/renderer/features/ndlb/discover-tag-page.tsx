@@ -148,9 +148,7 @@ const DiscoverTagPage = () => {
                 <div className={styles.heading}>
                     <div className={styles.title}>{tag}</div>
                     <div className={styles.source}>
-                        {data?.source
-                            ? `via MusicBrainz tags · ${artists.length} artists`
-                            : 'genre dive'}
+                        {data?.source ? 'via MusicBrainz tags' : 'genre dive'}
                     </div>
                 </div>
             </div>
@@ -165,39 +163,6 @@ const DiscoverTagPage = () => {
                 </div>
             ) : (
                 <>
-                    {artists.length > 0 ? (
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>Artists</span>
-                                <span className={styles.source}>{artists.length} artists</span>
-                            </div>
-                            <div className={styles.songList}>
-                                {artists.map((a) => (
-                                    <div className={styles.songRowStatic} key={a.mbid}>
-                                        <div className={styles.songCols}>
-                                            <span className={styles.songName}>{a.name}</span>
-                                            <span className={styles.songMeta}>
-                                                {[a.disambiguation, a.type, a.area || a.country]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </span>
-                                        </div>
-                                        {(a as { owned?: boolean }).owned ? (
-                                            <Badge variant="default">In library</Badge>
-                                        ) : null}
-                                        <Button
-                                            onClick={() => openArtist(a.mbid)}
-                                            size="xs"
-                                            variant="subtle"
-                                        >
-                                            Open
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
-                    ) : null}
-
                     {mapped ? (
                         <section className={styles.section}>
                             <div className={styles.sectionTitle}>
@@ -265,6 +230,39 @@ const DiscoverTagPage = () => {
                                     ))}
                                 </div>
                             )}
+                        </section>
+                    ) : null}
+
+                    {artists.length > 0 ? (
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Artists</span>
+                                <span className={styles.source}>{artists.length} artists</span>
+                            </div>
+                            <div className={styles.songList}>
+                                {artists.map((a) => (
+                                    <div className={styles.songRowStatic} key={a.mbid}>
+                                        <div className={styles.songCols}>
+                                            <span className={styles.songName}>{a.name}</span>
+                                            <span className={styles.songMeta}>
+                                                {[a.disambiguation, a.type, a.area || a.country]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </span>
+                                        </div>
+                                        {(a as { owned?: boolean }).owned ? (
+                                            <Badge variant="default">In library</Badge>
+                                        ) : null}
+                                        <Button
+                                            onClick={() => openArtist(a.mbid)}
+                                            size="xs"
+                                            variant="subtle"
+                                        >
+                                            Open
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
                         </section>
                     ) : null}
 
