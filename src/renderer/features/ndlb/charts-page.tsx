@@ -170,6 +170,9 @@ const DiscoverChartsPage = () => {
                         .replace(/\s+Weekly$/, '')
                         .replace(/\s+Pre-orders$/, '')
                         .replace(/\s+Top 100$/, '');
+                    if (base === 'Global Top') {
+                        return 'top hits';
+                    }
                     return base === '' || base === 'Top 100' || base === 'Hype' ? 'house' : base;
                 })()} mix ${new Date().getFullYear()}`,
                 8,
