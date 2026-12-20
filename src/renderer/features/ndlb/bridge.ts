@@ -1944,6 +1944,13 @@ export interface GigLineupArtist {
     owned: boolean;
 }
 
+export interface GigLocation {
+    id?: number;
+    label: string;
+    lat: number;
+    lon: number;
+}
+
 export interface GigMatch {
     adjacent: string[];
     genres: string[];
@@ -1961,7 +1968,11 @@ export interface GigsQuery {
     country?: string;
     from?: string;
     kind?: string;
+    label?: string;
+    lat?: number;
     limit?: number;
+    loc?: number | string;
+    lon?: number;
     match?: boolean;
     offset?: number;
     q?: string;
@@ -1970,6 +1981,31 @@ export interface GigsQuery {
     sort?: 'date' | 'distance' | 'match';
     to?: string;
 }
+
+/** GET /gigs/locations — saved search locations plus the service's configured home. */
+export const fetchGigLocations = async (
+    base: string,
+    opts?: { signal?: AbortSignal },
+): Promise<{ home?: GigLocation; locations: GigLocation[] }> => {
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${base}/gigs/locations`, { signal });
+            const data = (await res.json().catch(() => null)) as null | {
+                home?: GigLocation;
+                locations?: GigLocation[];
+            };
+
+            if (!res.ok) {
+                throw new Error((data as null | { error?: string })?.error || `gigs ${res.status}`);
+            }
+
+            return { home: data?.home, locations: data?.locations ?? [] };
+        },
+        opts?.signal,
+        GIGS_TIMEOUT_LABEL,
+    );
+};
 
 export interface GigsResponse {
     cached?: boolean;
@@ -2074,3 +2110,46 @@ export const fetchGigEvent = async (
 
 export const gigsIcsUrl = (base: string, id: string): string =>
     `${base}/gigs/ics?id=${encodeURIComponent(id)}`;
+
+/** POST /follow — add a weekly show to the bridge's follow list (or remove one with `remove`). */
+export const followShow = async (
+    target: BridgeTarget,
+    body: { label?: string; pattern?: string; query?: string; remove?: string },
+    opts?: { timeoutMs?: number },
+): Promise<{ ok?: boolean; shows?: Array<{ key: string; label: string; query: string }> }> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 15000);
+    let res: Response;
+
+    try {
+        res = await fetch(`${target.baseUrl}/follow`, {
+            body: JSON.stringify(body),
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders(target),
+            },
+            method: 'POST',
+            signal: controller.signal,
+        });
+    } catch (err) {
+        throw new Error(
+            err instanceof Error && err.name === 'AbortError'
+                ? 'bridge request timed out'
+                : 'bridge unreachable',
+        );
+    } finally {
+        window.clearTimeout(timer);
+    }
+
+    const data = (await res.json().catch(() => null)) as null | {
+        error?: string;
+        ok?: boolean;
+        shows?: Array<{ key: string; label: string; query: string }>;
+    };
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};

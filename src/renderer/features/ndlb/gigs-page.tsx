@@ -16,8 +16,10 @@ import styles from './discover.module.css';
 
 import {
     fetchGigEvent,
+    fetchGigLocations,
     fetchGigs,
     type GigEvent,
+    type GigLocation,
     gigsIcsUrl,
     type GigsQuery,
     type GigsResponse,
@@ -34,6 +36,38 @@ type SortKey = 'date' | 'distance' | 'match';
 type ViewKey = 'cal' | 'list';
 type WhenKey = '3m' | 'all' | 'month' | 'week' | 'weekend';
 type WhereKey = 'fi' | 'nearby' | 'nordics' | 'travel';
+
+/* Distance origin: the service's home by default, or a saved location picked in the header.
+   The choice is per client (localStorage) and travels as lat/lon/label on every /events call. */
+const ORIGIN_KEY = 'ndlb:gigs-origin';
+
+const originValue = (l: GigLocation) => `${l.lat.toFixed(4)},${l.lon.toFixed(4)}`;
+
+const readOrigin = (): GigLocation | null => {
+    try {
+        const raw = JSON.parse(window.localStorage.getItem(ORIGIN_KEY) || 'null');
+
+        if (raw && typeof raw.lat === 'number' && typeof raw.lon === 'number') {
+            return { label: String(raw.label || 'Custom'), lat: raw.lat, lon: raw.lon };
+        }
+    } catch {
+        /* ignore corrupt value */
+    }
+
+    return null;
+};
+
+const writeOrigin = (o: GigLocation | null) => {
+    try {
+        if (o) {
+            window.localStorage.setItem(ORIGIN_KEY, JSON.stringify(o));
+        } else {
+            window.localStorage.removeItem(ORIGIN_KEY);
+        }
+    } catch {
+        /* localStorage unavailable */
+    }
+};
 
 /** Page size for the events list (the gigs API caps `limit` at 200; tested again 2026-12-20). */
 const GIGS_PAGE = 150;
@@ -123,6 +157,7 @@ const DiscoverGigsPage = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const [base, setBase] = useState<string | undefined>(undefined);
+    const [origin, setOrigin] = useState<GigLocation | null>(() => readOrigin());
     // The open event lives in the URL (`?event=<id>`), so the browser Back button closes the
     // detail instead of leaving the page (it was component state before 2026-12-20).
     const detailId = searchParams.get('event');
@@ -212,6 +247,12 @@ const DiscoverGigsPage = () => {
             q.match = true;
         }
 
+        if (origin) {
+            q.label = origin.label;
+            q.lat = origin.lat;
+            q.lon = origin.lon;
+        }
+
         const t = deferredTerm.trim();
 
         if (t) {
@@ -219,7 +260,7 @@ const DiscoverGigsPage = () => {
         }
 
         return q;
-    }, [deferredTerm, matchOnly, monthStart, sort, view, when, where]);
+    }, [deferredTerm, matchOnly, monthStart, origin, sort, view, when, where]);
 
     const gigsQuery = useInfiniteQuery<
         GigsResponse,
@@ -270,6 +311,25 @@ const DiscoverGigsPage = () => {
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
+
+    const locationsQuery = useQuery({
+        enabled: !!base,
+        queryFn: ({ signal }) => fetchGigLocations(base as string, { signal }),
+        queryKey: ['ndlb', 'gig-locations', base],
+        retry: 1,
+        staleTime: 5 * 60 * 1000,
+    });
+
+    const originOptions = useMemo(() => {
+        const home = locationsQuery.data?.home;
+        const out = [{ label: home?.label ? `${home.label} (home)` : 'Home', value: 'home' }];
+
+        (locationsQuery.data?.locations ?? []).forEach((l) => {
+            out.push({ label: l.label, value: originValue(l) });
+        });
+
+        return out;
+    }, [locationsQuery.data]);
 
     const data = gigsQuery.data?.pages?.[0];
     const events = useMemo(
@@ -779,7 +839,31 @@ const DiscoverGigsPage = () => {
             <div className={styles.header}>
                 <div className={styles.heading}>
                     <span className={styles.title}>Gigs &amp; Festivals</span>
-                    <span className={styles.seed}>{data?.home?.label ? data.home.label : ''}</span>
+                    <Select
+                        data={originOptions}
+                        onChange={(value) => {
+                            if (!value) {
+                                return;
+                            }
+                            if (value === 'home') {
+                                setOrigin(null);
+                                writeOrigin(null);
+                                return;
+                            }
+                            const hit = (locationsQuery.data?.locations ?? []).find(
+                                (l) => originValue(l) === value,
+                            );
+
+                            if (hit) {
+                                setOrigin({ label: hit.label, lat: hit.lat, lon: hit.lon });
+                                writeOrigin({ label: hit.label, lat: hit.lat, lon: hit.lon });
+                            }
+                        }}
+                        placeholder={locationsQuery.data?.home?.label || 'origin'}
+                        size="xs"
+                        value={origin ? originValue(origin) : 'home'}
+                        width={190}
+                    />
                 </div>
             </div>
 

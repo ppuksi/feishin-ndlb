@@ -25,6 +25,7 @@ import {
     fetchGigs,
     fetchShows,
     fetchTracklist,
+    followShow,
     loadBridgeTarget,
     loadGigsBase,
 } from '/@/renderer/features/ndlb/bridge';
@@ -454,11 +455,20 @@ const DiscoverDjSetsPage = () => {
     const toggleSel = (list: string[], setList: (v: string[]) => void, label: string) =>
         setList(list.includes(label) ? list.filter((x) => x !== label) : [...list, label]);
 
-    const toggleFollow = (label: string) =>
-        saveTags(
-            myTags,
-            followed.includes(label) ? followed.filter((x) => x !== label) : [...followed, label],
-        );
+    const toggleFollow = (label: string) => {
+        const on = followed.includes(label);
+
+        saveTags(myTags, on ? followed.filter((x) => x !== label) : [...followed, label]);
+        // The star is also the bridge's follow list: that is what makes /shows search the show for
+        // its latest episode (POST /follow {label} adds, {remove} drops).
+        if (target) {
+            void followShow(target, on ? { remove: label } : { label })
+                .then(() => void showsQuery.refetch())
+                .catch(() => {
+                    /* the local star still works if the bridge is down */
+                });
+        }
+    };
 
     const tagLists = {
         artists: myTags.artists,
