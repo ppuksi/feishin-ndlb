@@ -531,7 +531,7 @@ export const MixesSection = ({
                 <div>
                     <Button
                         disabled={mixesQuery.isFetching}
-                        onClick={() => setMixLimit(MIX_MAX)}
+                        onClick={() => setMixLimit((prev) => Math.min(MIX_MAX, prev + MIX_PAGE))}
                         size="xs"
                         variant="subtle"
                     >
