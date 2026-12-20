@@ -260,7 +260,15 @@ export const DjSetsSection = ({ artistName }: { artistName: string }) => {
                 </div>
                 <span className={styles.mixRowSlot}>
                     {inLibrary ? (
-                        <Badge variant="default">In library</Badge>
+                        mix.libraryAlbumId && serverId ? (
+                            <LibraryAlbumPlayButton
+                                albumId={mix.libraryAlbumId}
+                                serverId={serverId}
+                                title={mix.title}
+                            />
+                        ) : (
+                            <Badge variant="default">In library</Badge>
+                        )
                     ) : state === 'running' ? (
                         <span className={styles.requestNote}>Downloading…</span>
                     ) : (
