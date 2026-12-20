@@ -1852,3 +1852,32 @@ button.albumCoverBox:not(:disabled) {
     font-size: 0.7rem;
     opacity: 0.6;
 }
+
+/* Download icon: the Fetch action on every song/mix row (replaces the text Fetch button). */
+.fetchIconBtn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 0.72rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.85;
+}
+
+.fetchIconBtn:hover {
+    opacity: 1;
+    background: var(--theme-colors-border);
+}
+
+.fetchIconBtn:disabled {
+    cursor: default;
+    opacity: 0.6;
+}

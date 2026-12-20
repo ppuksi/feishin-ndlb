@@ -56,7 +56,6 @@ const watchMainPlayer = () => {
 export const PreviewButton = ({
     lazy,
     maxSeconds,
-    title,
     url,
 }: {
     lazy?: () => Promise<null | string>;
@@ -179,23 +178,11 @@ export const PreviewButton = ({
 
     return (
         <button
-            aria-label={
-                looking
-                    ? 'Looking up the preview'
-                    : playing
-                      ? 'Stop preview'
-                      : 'Play 30 second preview'
-            }
+            aria-label={playing ? 'Stop preview' : '30s preview'}
             className={styles.previewBtn}
             disabled={looking}
             onClick={toggle}
-            title={
-                looking
-                    ? 'Looking up the preview…'
-                    : playing
-                      ? 'Stop preview'
-                      : `Play 30 s preview${title ? `: ${title}` : ''}`
-            }
+            title={playing ? 'Stop preview' : '30s preview'}
             type="button"
         >
             {looking ? '…' : playing ? '■' : '▶'}

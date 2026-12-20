@@ -22,6 +22,7 @@ import {
     searchArtists,
     searchTracks,
 } from '/@/renderer/features/ndlb/bridge';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
@@ -213,18 +214,13 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                     )
                 ) : (
                     <>
-                        <Button
-                            disabled={pending || done || !row.artist}
+                        <FetchButton
+                            busy={pending}
+                            disabled={!row.artist}
+                            done={done}
+                            hint={`Download ${row.title}`}
                             onClick={() => fetchRow(rowKey, row.artist || '', row.title)}
-                            size="xs"
-                            variant="subtle"
-                        >
-                            {pending
-                                ? state?.label || 'Working…'
-                                : done
-                                  ? state?.label || 'Done'
-                                  : 'Fetch'}
-                        </Button>
+                        />
                         {state?.state === 'error' ? (
                             <span className={styles.requestError}>{state.label}</span>
                         ) : null}

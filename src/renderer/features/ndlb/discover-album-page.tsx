@@ -22,6 +22,7 @@ import {
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import {
@@ -435,18 +436,12 @@ const DiscoverAlbumPage = () => {
                                         )
                                     ) : (
                                         <>
-                                            <Button
-                                                disabled={pending || done}
+                                            <FetchButton
+                                                busy={pending}
+                                                done={done}
+                                                hint={`Download ${track.title}`}
                                                 onClick={() => fetchTrack(key, track.title)}
-                                                size="xs"
-                                                variant="subtle"
-                                            >
-                                                {pending
-                                                    ? state?.label || 'Working…'
-                                                    : done
-                                                      ? state?.label || 'Done'
-                                                      : 'Fetch'}
-                                            </Button>
+                                            />
                                             {state?.state === 'error' ? (
                                                 <span className={styles.requestError}>
                                                     {state.label}

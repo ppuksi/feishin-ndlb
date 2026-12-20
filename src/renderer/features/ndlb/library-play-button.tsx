@@ -49,11 +49,11 @@ export const LibraryPlayButton = ({
 
     return (
         <button
-            aria-label={`Play ${title || 'this song'} from your library`}
+            aria-label={`Play ${title || 'this song'}`}
             className={styles.libraryPlayBtn}
             disabled={busy}
             onClick={play}
-            title={`In your library — play ${title || 'this song'}`}
+            title={`Play ${title || 'this song'}`}
             type="button"
         >
             ▶

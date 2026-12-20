@@ -21,6 +21,7 @@ import {
     loadBridgeTarget,
     type RemixItem,
 } from '/@/renderer/features/ndlb/bridge';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
@@ -356,17 +357,12 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                                     <Badge variant="default">In library</Badge>
                                                 )
                                             ) : (
-                                                <RemixRButton
-                                                    label={`Fetch ${rx.title} into the library`}
-                                                    onOpen={() => fetchRemix(rx)}
-                                                    title={rx.title}
+                                                <FetchButton
+                                                    busy={pending}
+                                                    hint={`Download ${rx.title}`}
+                                                    onClick={() => fetchRemix(rx)}
                                                 />
                                             )}
-                                            {pending ? (
-                                                <span className={styles.requestNote}>
-                                                    {job?.label || 'Fetching…'}
-                                                </span>
-                                            ) : null}
                                             {job?.state === 'error' ? (
                                                 <span className={styles.requestError}>
                                                     {job.label}

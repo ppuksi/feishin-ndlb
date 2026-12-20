@@ -20,6 +20,7 @@ import {
     type MixItem,
     requestMixDownload,
 } from '/@/renderer/features/ndlb/bridge';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import {
     formatDur,
@@ -473,15 +474,6 @@ export const MixesSection = ({
                                                     ) : (
                                                         <Badge variant="default">In library</Badge>
                                                     )
-                                                ) : state === 'running' ? (
-                                                    <span
-                                                        className={styles.requestNote}
-                                                        title={job?.detail || job?.message || ''}
-                                                    >
-                                                        {job?.message
-                                                            ? `Downloading… ${job.message}`
-                                                            : 'Downloading…'}
-                                                    </span>
                                                 ) : mix.source === 'podcast' ||
                                                   mix.source === 'itunes' ? (
                                                     // podcast / Apple Podcasts rows carry a direct audio
@@ -498,14 +490,18 @@ export const MixesSection = ({
                                                         </a>
                                                     ) : null
                                                 ) : (
-                                                    <Button
+                                                    <FetchButton
+                                                        busy={state === 'running'}
                                                         disabled={!mix.id}
+                                                        hint={
+                                                            state === 'running'
+                                                                ? job?.message || 'Downloading…'
+                                                                : state === 'error'
+                                                                  ? 'Retry download'
+                                                                  : 'Download'
+                                                        }
                                                         onClick={() => downloadMix(mix)}
-                                                        size="xs"
-                                                        variant="subtle"
-                                                    >
-                                                        {state === 'error' ? 'Retry' : 'Download'}
-                                                    </Button>
+                                                    />
                                                 )}
                                                 {state === 'error' && job?.message ? (
                                                     <span className={styles.requestError}>
