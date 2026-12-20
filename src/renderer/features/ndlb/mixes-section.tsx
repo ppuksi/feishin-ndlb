@@ -320,7 +320,7 @@ export const MixesSection = ({
                 </div>
             </div>
 
-            {mixesQuery.data?.engines ? (
+            {mixSource === 'mixed' && mixesQuery.data?.engines ? (
                 <div className={styles.engineStrip}>
                     {Object.entries(mixesQuery.data.engines).map(([id, state]) => (
                         <span
