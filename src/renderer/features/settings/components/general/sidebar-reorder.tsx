@@ -15,6 +15,7 @@ const SIDEBAR_ITEMS: Array<[string, string]> = [
     [SidebarItem.CHARTS, 'page.sidebar.charts'],
     [SidebarItem.DISCOVER, 'page.sidebar.discover'],
     [SidebarItem.DJ_SETS, 'page.sidebar.djSets'],
+    [SidebarItem.GIGS, 'page.sidebar.gigs'],
     [SidebarItem.ARTISTS_ALL, 'page.sidebar.artists'],
     [SidebarItem.FAVORITES, 'page.sidebar.favorites'],
     [SidebarItem.FOLDERS, 'page.sidebar.folders'],

@@ -1183,3 +1183,135 @@ button.albumCoverBox:not(:disabled) {
     opacity: 0.6;
     font-variant-numeric: tabular-nums;
 }
+
+/* Gigs & Festivals page (gigs-page.tsx) */
+.gigStats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-md);
+    font-size: 0.9rem;
+    opacity: 0.9;
+}
+
+.gigSection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-xs);
+    min-width: 0;
+}
+
+.gigRow {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--theme-spacing-sm);
+    padding: 6px 8px;
+    border-radius: var(--theme-radius-md);
+}
+
+.gigRow:hover {
+    background: var(--theme-colors-border);
+}
+
+.gigDate {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 76px;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+.gigDay {
+    font-weight: 600;
+}
+
+.gigTime {
+    opacity: 0.7;
+}
+
+.gigBody {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.gigTitle {
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-align: left;
+}
+
+.gigMeta {
+    font-size: 0.82rem;
+    opacity: 0.75;
+}
+
+.gigLineup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.gigPip,
+.gigPipOwned,
+.gigPipAdjacent {
+    padding: 1px 7px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.gigPipOwned {
+    border-color: var(--theme-colors-primary, var(--theme-colors-border));
+    color: var(--theme-colors-primary, inherit);
+    font-weight: 600;
+}
+
+.gigPipAdjacent {
+    font-style: italic;
+}
+
+.gigPipMore {
+    align-self: center;
+    font-size: 0.78rem;
+    opacity: 0.6;
+}
+
+.gigLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    font-size: 0.82rem;
+}
+
+.gigMatchTag {
+    font-size: 0.78rem;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+.festivalGrid {
+    display: grid;
+    gap: var(--theme-spacing-sm);
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.festivalCard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: var(--theme-spacing-sm);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+}

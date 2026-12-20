@@ -1024,6 +1024,7 @@ export enum SidebarItem {
     FAVORITES = 'Favorites',
     FOLDERS = 'Folders',
     GENRES = 'Genres',
+    GIGS = 'Gigs & Festivals',
     HOME = 'Home',
     NOW_PLAYING = 'Now Playing',
     PLAYLISTS = 'Playlists',
@@ -1196,6 +1197,12 @@ export const sidebarItems: SidebarItemType[] = [
         id: 'DJ Sets',
         label: i18n.t('page.sidebar.djSets'),
         route: AppRoute.DISCOVER_DJ_SETS,
+    },
+    {
+        disabled: false,
+        id: 'Gigs & Festivals',
+        label: i18n.t('page.sidebar.gigs'),
+        route: AppRoute.GIGS,
     },
     {
         disabled: false,
@@ -3012,10 +3019,32 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 38) {
+                    // ndlb fork: Gigs & Festivals tab right after DJ Sets
+                    if (
+                        !state.general.sidebarItems.some((item) => item.id === 'Gigs & Festivals')
+                    ) {
+                        const gigsItem = {
+                            disabled: false,
+                            id: 'Gigs & Festivals',
+                            label: i18n.t('page.sidebar.gigs'),
+                            route: AppRoute.GIGS,
+                        };
+                        const djSetsIndex = state.general.sidebarItems.findIndex(
+                            (item) => item.id === 'DJ Sets',
+                        );
+                        if (djSetsIndex >= 0) {
+                            state.general.sidebarItems.splice(djSetsIndex + 1, 0, gigsItem);
+                        } else {
+                            state.general.sidebarItems.push(gigsItem);
+                        }
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 37,
+            version: 38,
         },
     ),
 );

@@ -1831,3 +1831,176 @@ export const fetchTracklist = async (
         opts.signal,
     );
 };
+
+/* ---------------------------------------------------------------------------------------------
+ * Gigs & Festivals (CT 130 `gigs`, 192.168.1.40:8692) — its OWN service, not the bridge.
+ * LAN only, no token. The base can be overridden in the same `ndlb` settings record
+ * (`gigsApiBase`); the default is the guest's LAN address. JSON contract: the vision doc §5.
+ * ------------------------------------------------------------------------------------------- */
+
+export const DEFAULT_GIGS_API_BASE = 'http://192.168.1.40:8692';
+
+export interface GigsConfig {
+    gigsApiBase?: string;
+}
+
+export const loadGigsBase = async (): Promise<string> => {
+    let stored: (GigsConfig & NdlbConfig) | null = null;
+
+    try {
+        stored = (await window.api.localSettings.get(SETTINGS_KEY)) as
+            | (GigsConfig & NdlbConfig)
+            | null;
+    } catch {
+        stored = null;
+    }
+
+    if (!stored) {
+        try {
+            stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || 'null') as
+                | (GigsConfig & NdlbConfig)
+                | null;
+        } catch {
+            stored = null;
+        }
+    }
+
+    return (stored?.gigsApiBase || DEFAULT_GIGS_API_BASE).replace(/\/+$/, '');
+};
+
+export interface GigEvent {
+    allDay?: boolean;
+    description?: null | string;
+    distanceKm?: null | number;
+    end?: null | string;
+    id: string;
+    image?: null | string;
+    kind?: string;
+    lineup?: GigLineupArtist[];
+    lineupCount?: number;
+    links?: { event?: null | string; site?: null | string; tickets?: GigTicket[] };
+    match?: GigMatch;
+    saleStart?: null | string;
+    sources?: GigSource[];
+    start: string;
+    title: string;
+    venue?: GigVenue;
+}
+
+export interface GigLineupArtist {
+    adjacent: boolean;
+    artistId?: null | string;
+    mbid?: null | string;
+    name: string;
+    owned: boolean;
+}
+
+export interface GigMatch {
+    adjacent: string[];
+    genres: string[];
+    owned: string[];
+    score: number;
+}
+
+export interface GigSource {
+    fetchedAt?: string;
+    source: string;
+    url?: null | string;
+}
+
+export interface GigsQuery {
+    country?: string;
+    from?: string;
+    kind?: string;
+    limit?: number;
+    match?: boolean;
+    offset?: number;
+    q?: string;
+    radiusKm?: number;
+    refresh?: boolean;
+    sort?: 'date' | 'distance' | 'match';
+    to?: string;
+}
+
+export interface GigsResponse {
+    cached?: boolean;
+    count?: number;
+    error?: string;
+    events?: GigEvent[];
+    generatedAt?: number;
+    home?: { label?: string; lat: number; lon: number; source?: string };
+    pending?: boolean;
+    sections?: { festivals?: string[]; onSaleSoon?: string[]; soon?: string[] };
+    total?: number;
+}
+
+export interface GigTicket {
+    currency?: string;
+    priceMax?: null | number;
+    priceMin?: null | number;
+    soldOut?: boolean;
+    url: string;
+    vendor?: string;
+}
+
+export interface GigVenue {
+    address?: null | string;
+    city?: null | string;
+    country?: null | string;
+    lat?: null | number;
+    lon?: null | number;
+    name?: null | string;
+    slug?: null | string;
+}
+
+export const fetchGigs = async (
+    base: string,
+    query: GigsQuery = {},
+    opts?: { signal?: AbortSignal },
+): Promise<GigsResponse> => {
+    const params = new URLSearchParams();
+
+    Object.entries(query).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === '' || value === false) {
+            return;
+        }
+
+        params.set(key, value === true ? '1' : String(value));
+    });
+
+    const res = await fetch(`${base}/gigs/events?${params.toString()}`, { signal: opts?.signal });
+    const data = (await res.json().catch(() => null)) as GigsResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `gigs ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+/** GET /gigs/event?id= — one event with description; null when the id is gone (404). */
+export const fetchGigEvent = async (
+    base: string,
+    id: string,
+    opts?: { signal?: AbortSignal },
+): Promise<GigEvent | null> => {
+    const res = await fetch(`${base}/gigs/event?id=${encodeURIComponent(id)}`, {
+        signal: opts?.signal,
+    });
+
+    if (res.status === 404) {
+        return null;
+    }
+
+    const data = (await res.json().catch(() => null)) as GigEvent | null;
+
+    if (!res.ok) {
+        const err = data as unknown as null | { error?: string };
+        throw new Error(err?.error || `gigs ${res.status}`);
+    }
+
+    return data;
+};
+
+export const gigsIcsUrl = (base: string, id: string): string =>
+    `${base}/gigs/ics?id=${encodeURIComponent(id)}`;
