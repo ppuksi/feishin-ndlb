@@ -110,7 +110,6 @@ const INCOMING: {
 } = {
     festivals: [
         { label: 'Defqon.1', query: 'Defqon.1 live set' },
-        { label: 'Qlimax', query: 'Qlimax live set' },
         { label: 'Dreamstate', query: 'Dreamstate live set' },
         { label: 'Tomorrowland', query: 'Tomorrowland live set' },
         { label: 'Ultra Miami', query: 'Ultra Miami live set' },
@@ -572,20 +571,45 @@ const DiscoverDjSetsPage = () => {
             : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
     };
 
-    const festDate = (label: string): string => {
+    const festMatch = (label: string) => {
         const esc = label.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const re = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i');
-        const ev = (festQuery.data?.events ?? [])
+
+        return (festQuery.data?.events ?? [])
             .filter((e) => re.test(e.title || ''))
             .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')))[0];
+    };
+
+    const festDate = (label: string): string => {
+        const ev = festMatch(label);
 
         if (ev?.start) {
             return fmtDay(ev.start);
         }
 
-        // the gigs festival lookup (gofestivals index, then Ticketmaster) knows the big festivals
-        // the local event sources never carry
+        // the gigs festival lookup (hand-kept table, gofestivals index, then Ticketmaster) knows
+        // the big festivals the local event sources never carry
         return fmtDay(festLookupQuery.data?.matches?.[label]?.start);
+    };
+
+    const festHint = (label: string): string => {
+        const ev = festMatch(label);
+
+        if (ev) {
+            return [ev.title, [ev.venue?.name, ev.venue?.city].filter(Boolean).join(', ')]
+                .filter(Boolean)
+                .join(' · ');
+        }
+
+        const lk = festLookupQuery.data?.matches?.[label];
+
+        if (lk) {
+            return [lk.title, [lk.venue, lk.city].filter(Boolean).join(', ')]
+                .filter(Boolean)
+                .join(' · ');
+        }
+
+        return '';
     };
 
     const showRows = Array.from(
@@ -602,7 +626,9 @@ const DiscoverDjSetsPage = () => {
         const date = rawDate ? String(rawDate).slice(0, 10) : '';
         const own = f?.ownedMax ? `have #${f.ownedMax}` : '';
 
-        return { label, meta: [ep, date, own].filter(Boolean).join(' · ') };
+        const hint = f?.latestTitle || f?.latest?.title || '';
+
+        return { hint, label, meta: [ep, date, own].filter(Boolean).join(' · ') };
     });
 
     const pickShow = (label: string) => {
@@ -1037,7 +1063,11 @@ const DiscoverDjSetsPage = () => {
                                 <button
                                     className={styles.upcomingMain}
                                     onClick={() => pickShow(r.label)}
-                                    title="Add this show to Discover and search"
+                                    title={
+                                        r.hint
+                                            ? `${r.hint} · add to Discover and search`
+                                            : 'Add this show to Discover and search'
+                                    }
                                     type="button"
                                 >
                                     <span className={styles.upcomingName}>{r.label}</span>
@@ -1070,7 +1100,11 @@ const DiscoverDjSetsPage = () => {
                                 <button
                                     className={styles.upcomingMain}
                                     onClick={() => pickFest(label)}
-                                    title="Add this festival to Discover and search"
+                                    title={
+                                        festHint(label)
+                                            ? `${festHint(label)} · add to Discover and search`
+                                            : 'Add this festival to Discover and search'
+                                    }
                                     type="button"
                                 >
                                     <span className={styles.upcomingName}>{label}</span>

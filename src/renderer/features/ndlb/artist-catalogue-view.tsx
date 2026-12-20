@@ -24,8 +24,10 @@ import {
     type DiscoverAlbum,
     fetchArtistById,
     fetchArtistDetail,
+    fetchGigs,
     fetchTopSongs,
     loadBridgeTarget,
+    loadGigsBase,
     requestArtist,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
@@ -115,6 +117,112 @@ export interface ArtistCatalogueViewProps {
     /** MusicBrainz artist id: the Discover path (bridge /artist?mbid=). */
     mbid?: string;
 }
+
+/** How far ahead the artist page looks for gigs (days). */
+const GIG_LOOKAHEAD_DAYS = 365;
+
+const gigDayLabel = (iso?: string): string => {
+    const d = new Date(iso || '');
+
+    return Number.isNaN(d.getTime())
+        ? ''
+        : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+};
+
+const gigYearLabel = (iso?: string): string => {
+    const d = new Date(iso || '');
+
+    return Number.isNaN(d.getTime()) ? '' : String(d.getFullYear());
+};
+
+/**
+ * Upcoming gigs for the artist, from the optional gigs service (the same one the Gigs page and the
+ * DJ Sets page festival lookup use). Renders nothing when no gigs base is configured or the artist
+ * has no upcoming events within a year. Row classes are the Gigs page's own (gigRow/gigDate/
+ * gigBody/gigTitle/gigMeta) so the two surfaces look the same.
+ */
+const UpcomingGigs = ({ artistName }: { artistName: string }) => {
+    const [base, setBase] = useState<string | undefined>(undefined);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        loadGigsBase().then((resolved) => {
+            if (!cancelled) {
+                setBase(resolved);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const [now] = useState(() => Date.now());
+    const from = new Date(now).toISOString().slice(0, 10);
+    const to = new Date(now + GIG_LOOKAHEAD_DAYS * 86400000).toISOString().slice(0, 10);
+
+    const gigsQuery = useQuery({
+        enabled: !!base && artistName.trim().length > 1,
+        queryFn: ({ signal }) =>
+            fetchGigs(
+                base as string,
+                { from, limit: 6, q: artistName, sort: 'date', to },
+                { signal },
+            ),
+        queryKey: ['ndlb', 'artist-gigs', base, artistName],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
+    });
+
+    const events = gigsQuery.data?.events ?? [];
+
+    if (!base || events.length === 0) {
+        return null;
+    }
+
+    return (
+        <section className={styles.section}>
+            <div className={styles.sectionTitle}>
+                <span>Upcoming gigs</span>
+                <span className={styles.source}>
+                    {gigsQuery.data?.total ?? events.length} in the next year
+                </span>
+            </div>
+            <div className={styles.gigList}>
+                {events.map((ev) => {
+                    const url = ev.links?.event || ev.links?.site || '';
+                    const where = [ev.venue?.name, ev.venue?.city].filter(Boolean).join(', ');
+
+                    return (
+                        <div className={styles.gigRow} key={ev.id} title={ev.title}>
+                            <span className={styles.gigDate}>
+                                <span className={styles.gigDay}>{gigDayLabel(ev.start)}</span>
+                                <span className={styles.gigTime}>{gigYearLabel(ev.start)}</span>
+                            </span>
+                            <span className={styles.gigBody}>
+                                {url ? (
+                                    <a
+                                        className={styles.gigTitle}
+                                        href={url}
+                                        rel="noreferrer"
+                                        style={{ color: 'inherit', textDecoration: 'none' }}
+                                        target="_blank"
+                                    >
+                                        {ev.title}
+                                    </a>
+                                ) : (
+                                    <span className={styles.gigTitle}>{ev.title}</span>
+                                )}
+                                {where ? <span className={styles.gigMeta}>{where}</span> : null}
+                            </span>
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
+};
 
 const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const navigate = useNavigate();
@@ -795,6 +903,8 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
             </div>
 
             {artist.bio ? <p className={styles.bio}>{artist.bio}</p> : null}
+
+            <UpcomingGigs artistName={artistName} />
 
             {data?.discographyError ? (
                 <div className={styles.info}>
