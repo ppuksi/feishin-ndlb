@@ -1790,8 +1790,10 @@ export interface TracklistResponse {
     lines?: TracklistLine[];
     name?: string;
     note?: string;
-    /** "library" (Navidrome tracks) | "youtube" (video description) | "none" */
+    /** "library" (Navidrome tracks) | "1001tracklists" (API) | "youtube" (description) | "none" */
     source?: string;
+    /** 1001Tracklists: the matched tracklist's own title */
+    title?: string;
     url?: string;
     videoId?: string;
 }
@@ -1799,7 +1801,16 @@ export interface TracklistResponse {
 /** GET /tracklist?albumId= | ?videoId= — what is actually in the mix (DB 7 d). */
 export const fetchTracklist = async (
     target: BridgeTarget,
-    opts: { albumId?: string; signal?: AbortSignal; timeoutMs?: number; videoId?: string },
+    opts: {
+        albumId?: string;
+        /** optional hints: without them the bridge can only read the video description */
+        artist?: string;
+        durationSec?: number;
+        signal?: AbortSignal;
+        timeoutMs?: number;
+        title?: string;
+        videoId?: string;
+    },
 ): Promise<TracklistResponse> => {
     const params = new URLSearchParams();
 
@@ -1809,6 +1820,18 @@ export const fetchTracklist = async (
 
     if (opts.videoId) {
         params.set('videoId', opts.videoId);
+    }
+
+    if (opts.title) {
+        params.set('title', opts.title);
+    }
+
+    if (opts.artist) {
+        params.set('artist', opts.artist);
+    }
+
+    if (opts.durationSec) {
+        params.set('durationSec', String(Math.round(opts.durationSec)));
     }
 
     // The bridge may have to read a YouTube page for this one (yt-dlp): a timeout turns a hung

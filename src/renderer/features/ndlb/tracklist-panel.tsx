@@ -57,7 +57,14 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
         <div className={styles.tracklistPanel}>
             <div className={styles.tracklistHead}>
                 Tracklist · {lines.length} track{lines.length === 1 ? '' : 's'} ·{' '}
-                {source === 'library' ? 'library tracks' : 'from the video description'}
+                {source === 'library'
+                    ? 'library tracks'
+                    : source === '1001tracklists'
+                      ? '1001Tracklists'
+                      : 'from the video description'}
+                {data?.title && source === '1001tracklists' ? (
+                    <span className={styles.info}> · {data.title}</span>
+                ) : null}
                 {data?.url ? (
                     <>
                         {' · '}

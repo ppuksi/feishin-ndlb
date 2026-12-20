@@ -198,7 +198,10 @@ export const MixesSection = ({
     );
 
     const toggleTracklist = useCallback(
-        async (videoId: string) => {
+        async (
+            videoId: string,
+            hint?: { artist?: string; durationSec?: number; title?: string },
+        ) => {
             if (!videoId || !target) {
                 return;
             }
@@ -209,7 +212,12 @@ export const MixesSection = ({
             }
             setTlStates((prev) => ({ ...prev, [videoId]: { state: 'loading' } }));
             try {
-                const data = await fetchTracklist(target, { videoId });
+                const data = await fetchTracklist(target, {
+                    artist: hint?.artist,
+                    durationSec: hint?.durationSec,
+                    title: hint?.title,
+                    videoId,
+                });
                 setTlStates((prev) => ({ ...prev, [videoId]: { data, state: 'done' } }));
             } catch (err) {
                 setTlStates((prev) => ({
@@ -349,7 +357,13 @@ export const MixesSection = ({
                                     <span className={styles.mixRowSlot}>
                                         {canTracklist ? (
                                             <Button
-                                                onClick={() => toggleTracklist(mix.id as string)}
+                                                onClick={() =>
+                                                    toggleTracklist(mix.id as string, {
+                                                        artist: mix.channel || artist,
+                                                        durationSec: mix.durationSec,
+                                                        title: mix.title,
+                                                    })
+                                                }
                                                 size="xs"
                                                 variant="subtle"
                                             >
