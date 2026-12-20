@@ -695,6 +695,8 @@ export interface MixItem {
     id?: string;
     /** already on the library side: the file is on the pool or a matching album is owned */
     inLibrary?: boolean;
+    /** Navidrome album id for a row the bridge found in the library (golden library play) */
+    libraryAlbumId?: string;
     source?: string;
     tags?: string[];
     thumbnail?: string;

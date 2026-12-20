@@ -20,6 +20,7 @@ import {
     type MixItem,
     requestMixDownload,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import {
     formatDur,
     mixDateLabel,
@@ -61,6 +62,7 @@ export const MixesSection = ({
 }: MixesSectionProps) => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
+    const serverId = server?.id;
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [mixSource, setMixSource] = useState<MixSource>('youtube');
@@ -373,7 +375,15 @@ export const MixesSection = ({
                                             </Button>
                                         ) : null}
                                         {inLibrary ? (
-                                            <Badge variant="default">In library</Badge>
+                                            mix.libraryAlbumId && serverId ? (
+                                                <LibraryAlbumPlayButton
+                                                    albumId={mix.libraryAlbumId}
+                                                    serverId={serverId}
+                                                    title={mix.title}
+                                                />
+                                            ) : (
+                                                <Badge variant="default">In library</Badge>
+                                            )
                                         ) : state === 'running' ? (
                                             <span className={styles.requestNote}>Downloading…</span>
                                         ) : (
