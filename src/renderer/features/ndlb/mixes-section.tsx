@@ -222,7 +222,8 @@ export const MixesSection = ({
             setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'running' } }));
             try {
                 const res = await requestMixDownload(target, mix.id, {
-                    artist: artist || '',
+                    artist: artist || mix.channel || '',
+                    title: mix.title,
                     url: mix.downloadUrl || mix.url,
                 });
                 if (res.status === 'done') {

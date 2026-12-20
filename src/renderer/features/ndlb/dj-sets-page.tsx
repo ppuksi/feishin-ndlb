@@ -276,7 +276,11 @@ const DiscoverDjSetsPage = () => {
             }
             autoDone.current.add(latest.id);
             writeAutoFetchDone(Array.from(autoDone.current));
-            void requestMixDownload(target, latest.id, { artist: item.label })
+            void requestMixDownload(target, latest.id, {
+                artist: item.label,
+                title: latest.title,
+                url: latest.url,
+            })
                 .then(() => void setsQuery.refetch())
                 .catch(() => {
                     /* a failed auto-fetch is silent: the Fetch button is still there */

@@ -208,7 +208,11 @@ export const DjSetsSection = ({ artistName }: { artistName: string }) => {
             mixStartedAt.current[mix.id] = Date.now();
             setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'running' } }));
             try {
-                const res = await requestMixDownload(target, mix.id, { artist: name });
+                const res = await requestMixDownload(target, mix.id, {
+                    artist: name || mix.channel || '',
+                    title: mix.title,
+                    url: mix.downloadUrl || mix.url,
+                });
                 if (res.status === 'done') {
                     setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'done' } }));
                 } else if (res.status === 'error') {

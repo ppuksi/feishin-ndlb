@@ -10,7 +10,16 @@ export interface MixedBag {
  * Stored per client in localStorage under `ndlb:mixed-bag`; the DJ Sets page reads it when
  * source = 'mixed' and passes the list and the per-engine count on every /mixes call.
  */
-export type MixSourceName = 'itunes' | 'mixcloud' | 'mixed' | 'podcast' | 'soundcloud' | 'youtube';
+export type MixSourceName =
+    | 'hearthis'
+    | 'house-mixes'
+    | 'itunes'
+    | 'mixcloud'
+    | 'mixed'
+    | 'nts'
+    | 'podcast'
+    | 'soundcloud'
+    | 'youtube';
 
 export const MIX_SOURCES: Array<{ id: MixSourceName; label: string }> = [
     { id: 'youtube', label: 'YouTube' },
@@ -18,6 +27,9 @@ export const MIX_SOURCES: Array<{ id: MixSourceName; label: string }> = [
     { id: 'soundcloud', label: 'SoundCloud' },
     { id: 'podcast', label: 'Podcast RSS' },
     { id: 'itunes', label: 'Apple Podcasts' },
+    { id: 'hearthis', label: 'hearthis.at' },
+    { id: 'nts', label: 'NTS Radio' },
+    { id: 'house-mixes', label: 'House-Mixes' },
     { id: 'mixed', label: 'Mixed bag' },
 ];
 
@@ -27,6 +39,9 @@ export const MIX_ENGINES: Array<{ id: Exclude<MixSourceName, 'mixed'>; label: st
     { id: 'soundcloud', label: 'SoundCloud' },
     { id: 'podcast', label: 'Podcast RSS' },
     { id: 'itunes', label: 'Apple Podcasts' },
+    { id: 'hearthis', label: 'hearthis.at' },
+    { id: 'nts', label: 'NTS Radio' },
+    { id: 'house-mixes', label: 'House-Mixes' },
 ];
 
 const BAG_KEY = 'ndlb:mixed-bag';

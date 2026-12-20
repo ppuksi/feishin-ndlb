@@ -1215,7 +1215,7 @@ export interface MixJob {
 export const requestMixDownload = async (
     target: BridgeTarget,
     id: string,
-    opts?: { artist?: string; timeoutMs?: number; url?: string },
+    opts?: { artist?: string; timeoutMs?: number; title?: string; url?: string },
 ): Promise<MixJob> => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 30000);
@@ -1224,7 +1224,12 @@ export const requestMixDownload = async (
 
     try {
         res = await fetch(`${target.baseUrl}/mix-fetch`, {
-            body: JSON.stringify({ artist: opts?.artist || '', id, url: opts?.url || '' }),
+            body: JSON.stringify({
+                artist: opts?.artist || '',
+                id,
+                title: opts?.title || '',
+                url: opts?.url || '',
+            }),
             headers: {
                 'Content-Type': 'application/json',
                 ...authHeaders(target),
