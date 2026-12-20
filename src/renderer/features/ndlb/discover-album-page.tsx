@@ -398,6 +398,9 @@ const DiscoverAlbumPage = () => {
                             const state = tracks[key];
                             const pending = state?.state === 'pending';
                             const done = state?.state === 'success';
+                            const fetchedSongId = done ? state?.songId || '' : '';
+                            const playSongId = fetchedSongId || track.songId || '';
+                            const ownedNow = Boolean(track.owned || playSongId);
                             return (
                                 <div className={styles.songRowStatic} key={key}>
                                     <span className={styles.trackNumber}>{index + 1}</span>
@@ -420,14 +423,16 @@ const DiscoverAlbumPage = () => {
                                             title={track.title}
                                         />
                                     ) : null}
-                                    {track.owned && track.songId ? (
-                                        <LibraryPlayButton
-                                            serverId={serverId}
-                                            songId={track.songId}
-                                            title={track.title}
-                                        />
-                                    ) : track.owned ? (
-                                        <Badge variant="default">In library</Badge>
+                                    {ownedNow ? (
+                                        playSongId ? (
+                                            <LibraryPlayButton
+                                                serverId={serverId}
+                                                songId={playSongId}
+                                                title={track.title}
+                                            />
+                                        ) : (
+                                            <Badge variant="default">In library</Badge>
+                                        )
                                     ) : (
                                         <>
                                             <Button

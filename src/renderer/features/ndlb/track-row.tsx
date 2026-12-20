@@ -65,7 +65,11 @@ export const TrackRow = ({
     target,
 }: TrackRowProps) => {
     const owned = Boolean(row.owned);
-    const playable = Boolean(row.owned && row.songId);
+    // a just-fetched row carries its songId in the fetch state: same golden play, no "In library"
+    // badge (the badge is only for an owned row whose id we do not have)
+    const fetchedSongId = state?.state === 'success' ? state.songId : undefined;
+    const playSongId = fetchedSongId || row.songId || '';
+    const playable = Boolean(playSongId);
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const canRemix = Boolean(onRemix) && remixEligible(row.durationMs);
@@ -150,8 +154,8 @@ export const TrackRow = ({
             <PreviewButton
                 lazy={
                     target
-                        ? row.owned && row.songId
-                            ? () => fetchLibPreview(target, row.songId as string)
+                        ? (row.owned || fetchedSongId) && playSongId
+                            ? () => fetchLibPreview(target, playSongId as string)
                             : row.deezerId
                               ? () => fetchFreshPreview(target, row.deezerId as string)
                               : row.songId
@@ -159,12 +163,12 @@ export const TrackRow = ({
                                 : undefined
                         : undefined
                 }
-                maxSeconds={row.owned && row.songId ? 30 : row.deezerId ? undefined : 30}
+                maxSeconds={playSongId ? 30 : row.deezerId ? undefined : 30}
                 title={row.title}
                 url={row.preview}
             />
             {playable ? (
-                <LibraryPlayButton serverId={serverId} songId={row.songId} title={row.title} />
+                <LibraryPlayButton serverId={serverId} songId={playSongId} title={row.title} />
             ) : owned ? (
                 // owned but no songId to play: never fall through to Fetch and pull a second copy
                 <Badge variant="default">In library</Badge>

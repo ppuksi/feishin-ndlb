@@ -74,7 +74,7 @@ const mixScore = (mix: MixItem, nowMs: number): number => {
  * 2 the second, so a 1..50 chart reads 1..25 left and 26..50 right. Short lists (< 8 rows) stay a
  * single column; the CSS drops back to one column on a narrow window anyway.
  */
-export const splitColumns = <T,>(items: T[]): T[][] => {
+export const splitColumns = <T>(items: T[]): T[][] => {
     if (items.length < 8) {
         return [items];
     }

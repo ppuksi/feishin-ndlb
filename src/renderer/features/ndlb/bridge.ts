@@ -656,6 +656,8 @@ export interface RemixItem {
     durationMs?: number;
     owned?: boolean;
     preview?: string;
+    /** Navidrome song id of the owned variant: the golden play needs it (no id -> no play) */
+    songId?: string;
     source?: string;
     title: string;
     year?: string;
@@ -990,6 +992,8 @@ export interface TrackRequestResponse {
     id?: string;
     path?: null | string;
     responses?: number;
+    /** Navidrome song id of the landed file (the bridge stamps it once the library indexes it) */
+    songId?: string;
     status?:
         | 'done'
         | 'downloading'

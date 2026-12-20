@@ -16,10 +16,12 @@ import styles from './discover.module.css';
 import {
     type BridgeTarget,
     fetchFreshPreview,
+    fetchLibPreview,
     fetchRemixes,
     loadBridgeTarget,
     type RemixItem,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useCurrentServer } from '/@/renderer/store';
@@ -288,6 +290,11 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                     const job = jobs[key];
                                     const pending = job?.state === 'pending';
                                     const done = job?.state === 'success';
+                                    // an owned variant carries its songId (bridge, live): golden
+                                    // play. Just fetched: the job's songId. The badge is only for
+                                    // an owned row with no id at all.
+                                    const songId = rx.songId || (done ? job?.songId : '') || '';
+                                    const ownedNow = Boolean(rx.owned || done);
 
                                     return (
                                         <div className={styles.remixDialogRow} key={key}>
@@ -314,19 +321,31 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                             </div>
                                             <PreviewButton
                                                 lazy={
-                                                    target && rx.deezerId
-                                                        ? () =>
-                                                              fetchFreshPreview(
-                                                                  target,
-                                                                  rx.deezerId as string,
-                                                              )
+                                                    target
+                                                        ? songId
+                                                            ? () => fetchLibPreview(target, songId)
+                                                            : rx.deezerId
+                                                              ? () =>
+                                                                    fetchFreshPreview(
+                                                                        target,
+                                                                        rx.deezerId as string,
+                                                                    )
+                                                              : undefined
                                                         : undefined
                                                 }
                                                 title={rx.title}
                                                 url={rx.preview}
                                             />
-                                            {rx.owned || done ? (
-                                                <Badge variant="default">In library</Badge>
+                                            {ownedNow ? (
+                                                songId && server?.id ? (
+                                                    <LibraryPlayButton
+                                                        serverId={server.id}
+                                                        songId={songId}
+                                                        title={rx.title}
+                                                    />
+                                                ) : (
+                                                    <Badge variant="default">In library</Badge>
+                                                )
                                             ) : (
                                                 <RemixRButton
                                                     label={`Fetch ${rx.title} into the library`}

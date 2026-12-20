@@ -158,6 +158,9 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         const state = rowStates[rowKey];
         const pending = state?.state === 'pending';
         const done = state?.state === 'success';
+        const fetchedSongId = done ? state?.songId || '' : '';
+        const playSongId = fetchedSongId || row.songId || '';
+        const ownedNow = Boolean(row.owned || playSongId);
 
         return (
             <div className={styles.songRowStatic} key={rowKey}>
@@ -188,23 +191,21 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                 </div>
                 <PreviewButton
                     lazy={
-                        row.owned && row.songId
-                            ? () => fetchLibPreview(target, row.songId as string)
+                        playSongId
+                            ? () => fetchLibPreview(target, playSongId)
                             : row.deezerId
                               ? () => fetchFreshPreview(target, row.deezerId as string)
-                              : row.songId
-                                ? () => fetchLibPreview(target, row.songId as string)
-                                : undefined
+                              : undefined
                     }
-                    maxSeconds={row.owned && row.songId ? 30 : undefined}
+                    maxSeconds={playSongId ? 30 : undefined}
                     title={row.title}
                     url={row.preview}
                 />
-                {row.owned ? (
-                    row.songId ? (
+                {ownedNow ? (
+                    playSongId ? (
                         <LibraryPlayButton
                             serverId={server?.id}
-                            songId={row.songId}
+                            songId={playSongId}
                             title={row.title}
                         />
                     ) : (

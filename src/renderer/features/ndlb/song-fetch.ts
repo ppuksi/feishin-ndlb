@@ -5,17 +5,27 @@
  * terminal state (done/failed/not_found/lane_unhealthy/interrupted or already). The caller passes
  * an `alive` predicate (a per-row generation counter) so a stale poll can never write state after
  * a newer click, an unmount or a route change.
+ *
+ * A finished job is not the end of the flow: tracklane answers `done` with the file path only,
+ * and the bridge stamps `songId` once Navidrome's scan can see the new file (its index lags up to
+ * a minute). Without that id a row can only print the useless "In library" badge, so the poll
+ * keeps going for a bounded while after `done` and reports the id in `FetchProgress.songId` -
+ * TrackRow and the remix window then switch the row to the golden play button.
  */
 import { type BridgeTarget, fetchTrackJob, requestTrack } from './bridge';
 
 export interface FetchProgress {
     label: string;
+    /** Navidrome song id of the landed track (success): what the golden play button needs */
+    songId?: string;
     state: 'error' | 'pending' | 'success';
 }
 
 export const TRACK_POLL_MS = 2000;
 export const TRACK_POLL_LIMIT_MS = 11 * 60 * 1000;
 export const TRACK_POLL_MAX_FAILURES = 5;
+/** how long to wait for Navidrome to index a landed file (songId) after the job said done */
+export const LANDED_SONG_WAIT_MS = 90 * 1000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
@@ -26,7 +36,13 @@ export const fetchSingleTrack = async (
     onProgress: (next: FetchProgress) => void,
     alive: () => boolean,
 ): Promise<void> => {
-    type Job = { already?: boolean; error?: null | string; id?: string; status?: string };
+    type Job = {
+        already?: boolean;
+        error?: null | string;
+        id?: string;
+        songId?: string;
+        status?: string;
+    };
 
     const terminal = (res: Job): FetchProgress | null => {
         if (res.already || res.status === 'done') {
@@ -54,17 +70,22 @@ export const fetchSingleTrack = async (
         if (!alive()) {
             return;
         }
+        const started = Date.now();
+        let doneSince = 0;
+        let failures = 0;
         let done = terminal(first);
         if (done) {
-            onProgress(done);
-            return;
+            onProgress(first.songId ? { ...done, songId: first.songId } : done);
+            if (first.songId || !first.id) {
+                return;
+            }
+            // done, but the library index has not caught up: poll the same job for the songId
+            doneSince = Date.now();
         }
         if (!first.id) {
             onProgress({ label: first.error || 'No job started', state: 'error' });
             return;
         }
-        const started = Date.now();
-        let failures = 0;
         while (Date.now() - started < TRACK_POLL_LIMIT_MS) {
             await sleep(TRACK_POLL_MS);
             if (!alive()) {
@@ -78,8 +99,19 @@ export const fetchSingleTrack = async (
                 }
                 done = terminal(job);
                 if (done) {
-                    onProgress(done);
-                    return;
+                    if (job.songId) {
+                        onProgress({ ...done, songId: job.songId });
+                        return;
+                    }
+                    if (!doneSince) {
+                        doneSince = Date.now();
+                    }
+                    if (Date.now() - doneSince > LANDED_SONG_WAIT_MS) {
+                        onProgress(done);
+                        return;
+                    }
+                    onProgress({ label: 'Added, waiting for the library…', state: 'pending' });
+                    continue;
                 }
                 const label =
                     job.status === 'downloading'
