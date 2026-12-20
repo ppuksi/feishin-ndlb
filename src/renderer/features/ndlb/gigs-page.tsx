@@ -29,6 +29,7 @@ import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 
 type SortKey = 'date' | 'distance' | 'match';
+type ViewKey = 'cal' | 'list';
 type WhenKey = '3m' | 'all' | 'month' | 'week';
 type WhereKey = 'fi' | 'nearby' | 'nordics' | 'travel';
 
@@ -54,6 +55,21 @@ const SORTS: Array<[SortKey, string]> = [
     ['distance', 'Distance'],
     ['match', 'Match'],
 ];
+
+const VIEWS: Array<[ViewKey, string]> = [
+    ['list', 'List'],
+    ['cal', 'Calendar'],
+];
+
+const MONTH_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** Local-date key YYYY-MM-DD (the event's `start` is an ISO string with offset). */
+const dayKeyOf = (iso: string): string => iso.slice(0, 10);
+
+const dateKey = (d: Date): string =>
+    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
 const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -129,6 +145,18 @@ const DiscoverGigsPage = () => {
         'travel') as WhereKey;
     const sort = (SORTS.find(([k]) => k === searchParams.get('sort'))?.[0] || 'date') as SortKey;
     const matchOnly = searchParams.get('match') === '1';
+    const view = (searchParams.get('view') === 'cal' ? 'cal' : 'list') as ViewKey;
+    const monthParam = searchParams.get('month');
+    // The calendar browses one month at a time: ?month=YYYY-MM (defaults to the current month).
+    const monthStart = useMemo(() => {
+        const m = /^(\d{4})-(\d{2})$/.exec(monthParam || '');
+        if (m) {
+            return new Date(Number(m[1]), Number(m[2]) - 1, 1);
+        }
+        const d = new Date();
+
+        return new Date(d.getFullYear(), d.getMonth(), 1);
+    }, [monthParam]);
 
     const setParam = useCallback(
         (key: string, value: null | string, opts?: { replace?: boolean }) => {
@@ -156,6 +184,12 @@ const DiscoverGigsPage = () => {
             to: isoDate(new Date(today.getTime() + days * 86400000)),
         };
 
+        if (view === 'cal') {
+            // calendar mode asks for the month on screen (+ the first week of the next one)
+            q.from = isoDate(today);
+            q.to = isoDate(new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 7));
+        }
+
         if (where === 'nearby') {
             q.radiusKm = 25;
         } else if (where === 'fi') {
@@ -175,7 +209,7 @@ const DiscoverGigsPage = () => {
         }
 
         return q;
-    }, [deferredTerm, matchOnly, sort, when, where]);
+    }, [deferredTerm, matchOnly, monthStart, sort, view, when, where]);
 
     const gigsQuery = useInfiniteQuery<
         GigsResponse,
@@ -206,6 +240,19 @@ const DiscoverGigsPage = () => {
         staleTime: 5 * 60 * 1000,
     });
 
+    const {
+        fetchNextPage: fetchMoreGigs,
+        hasNextPage: hasNextGigs,
+        isFetchingNextPage,
+    } = gigsQuery;
+
+    // Calendar view needs the whole month in memory: walk the remaining pages while there is more.
+    useEffect(() => {
+        if (view === 'cal' && hasNextGigs && !isFetchingNextPage) {
+            void fetchMoreGigs();
+        }
+    }, [fetchMoreGigs, hasNextGigs, isFetchingNextPage, view]);
+
     const detailQuery = useQuery({
         enabled: !!base && !!detailId,
         queryFn: ({ signal }) => fetchGigEvent(base as string, detailId as string, { signal }),
@@ -220,6 +267,77 @@ const DiscoverGigsPage = () => {
         [gigsQuery.data?.pages],
     );
     const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
+    const byDay = useMemo(() => {
+        const map = new Map<string, GigEvent[]>();
+
+        events.forEach((e) => {
+            const key = dayKeyOf(e.start);
+            const list = map.get(key);
+
+            if (list) {
+                list.push(e);
+            } else {
+                map.set(key, [e]);
+            }
+        });
+
+        return map;
+    }, [events]);
+
+    const monthLabel = useMemo(
+        () =>
+            new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(monthStart),
+        [monthStart],
+    );
+
+    const calWeeks = useMemo(() => {
+        const first = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
+        const startOffset = (first.getDay() + 6) % 7; // Monday first
+        let cursor = new Date(first.getFullYear(), first.getMonth(), 1 - startOffset);
+        const weeks: Date[][] = [];
+
+        for (let w = 0; w < 6; w++) {
+            const row: Date[] = [];
+
+            for (let d = 0; d < 7; d++) {
+                row.push(cursor);
+                cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1);
+            }
+
+            weeks.push(row);
+
+            if (cursor.getMonth() !== first.getMonth()) {
+                break;
+            }
+        }
+
+        return weeks;
+    }, [monthStart]);
+
+    const moveMonth = useCallback(
+        (delta: number) => {
+            const d = new Date(monthStart.getFullYear(), monthStart.getMonth() + delta, 1);
+            const params = new URLSearchParams(searchParams);
+            params.set('month', `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`);
+            params.delete('day');
+            setSearchParams(params);
+        },
+        [monthStart, searchParams, setSearchParams],
+    );
+
+    const selectedDay = searchParams.get('day');
+    const dayLongLabel = useMemo(() => {
+        if (!selectedDay) {
+            return '';
+        }
+        const d = new Date(`${selectedDay}T12:00:00`);
+
+        return new Intl.DateTimeFormat('en-GB', {
+            day: 'numeric',
+            month: 'long',
+            weekday: 'long',
+        }).format(d);
+    }, [selectedDay]);
 
     const stats = useMemo(() => {
         const festivals = events.filter((e) => e.kind === 'festival').length;
@@ -264,6 +382,13 @@ const DiscoverGigsPage = () => {
 
     const row = (e: GigEvent, key: string) => (
         <div className={styles.gigRow} key={key}>
+            {e.image ? (
+                <img alt="" className={styles.gigThumb} loading="lazy" src={e.image} />
+            ) : (
+                <span className={styles.gigThumbEmpty}>
+                    {(e.kind || '?').slice(0, 1).toUpperCase()}
+                </span>
+            )}
             <div className={styles.gigDate}>
                 <span className={styles.gigDay}>{fmtDay(e.start)}</span>
                 <span className={styles.gigTime}>{e.allDay ? '' : fmtTime(e.start)}</span>
@@ -355,6 +480,112 @@ const DiscoverGigsPage = () => {
         </div>
     );
 
+    const calendar = (
+        <div className={styles.calWrap}>
+            <div className={styles.calHead}>
+                <button className={styles.chip} onClick={() => moveMonth(-1)} type="button">
+                    ‹ Prev
+                </button>
+                <span className={styles.calTitle}>{monthLabel}</span>
+                <button className={styles.chip} onClick={() => moveMonth(1)} type="button">
+                    Next ›
+                </button>
+                {monthParam ? (
+                    <button
+                        className={styles.chip}
+                        onClick={() => setParam('month', null)}
+                        type="button"
+                    >
+                        This month
+                    </button>
+                ) : null}
+                {isFetchingNextPage || hasNextGigs ? (
+                    <span className={styles.gigMeta}>loading the month…</span>
+                ) : null}
+                <span className={styles.gigMeta}>{events.length} events in view</span>
+            </div>
+            <div className={styles.calGrid}>
+                {MONTH_DAYS.map((d) => (
+                    <div className={styles.calDow} key={d}>
+                        {d}
+                    </div>
+                ))}
+                {calWeeks.map((week) =>
+                    week.map((day) => {
+                        const key = dateKey(day);
+                        const dayEvents = byDay.get(key) ?? [];
+                        const inMonth = day.getMonth() === monthStart.getMonth();
+                        const isToday = key === dateKey(new Date());
+
+                        const isSelected = selectedDay === key;
+
+                        return (
+                            <div
+                                className={`${styles.calCell} ${inMonth ? '' : styles.calCellOut} ${isToday ? styles.calToday : ''} ${isSelected ? styles.calSelected : ''}`}
+                                key={key}
+                                onClick={() => setParam('day', isSelected ? null : key)}
+                                role="presentation"
+                                title={`${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}`}
+                            >
+                                <div className={styles.calDay}>{day.getDate()}</div>
+                                {dayEvents.slice(0, 2).map((e) => (
+                                    <button
+                                        className={`${styles.calChip} ${
+                                            e.kind === 'festival'
+                                                ? styles.calChipFestival
+                                                : e.kind === 'club'
+                                                  ? styles.calChipClub
+                                                  : ''
+                                        }`}
+                                        key={e.id}
+                                        onClick={(ev) => {
+                                            ev.stopPropagation();
+                                            setParam('event', e.id);
+                                        }}
+                                        title={`${e.allDay ? '' : `${fmtTime(e.start)} `}${e.title}${e.venue?.city ? ` · ${e.venue.city}` : ''}`}
+                                        type="button"
+                                    >
+                                        {e.image ? (
+                                            <img
+                                                alt=""
+                                                className={styles.calChipImg}
+                                                loading="lazy"
+                                                src={e.image}
+                                            />
+                                        ) : null}
+                                        <span className={styles.calChipText}>{e.title}</span>
+                                    </button>
+                                ))}
+                                {dayEvents.length > 2 ? (
+                                    <span className={styles.calMore}>
+                                        +{dayEvents.length - 2} more
+                                    </span>
+                                ) : null}
+                            </div>
+                        );
+                    }),
+                )}
+            </div>
+            {selectedDay && (byDay.get(selectedDay) ?? []).length > 0 ? (
+                <div className={styles.gigSection}>
+                    <div className={styles.sectionTitle}>
+                        {dayLongLabel} — {(byDay.get(selectedDay) ?? []).length} events{' '}
+                        <button
+                            className={styles.textLink}
+                            onClick={() => setParam('day', null)}
+                            type="button"
+                        >
+                            close
+                        </button>
+                    </div>
+                    {(byDay.get(selectedDay) ?? []).map((e) => row(e, `day-${e.id}`))}
+                </div>
+            ) : (
+                <span className={styles.gigMeta}>Click a day to list everything on it.</span>
+            )}
+        </div>
+    );
+
     if (base === undefined) {
         return (
             <div className={styles.page}>
@@ -395,6 +626,7 @@ const DiscoverGigsPage = () => {
                     <div className={styles.info}>Event ended or not found.</div>
                 ) : (
                     <div className={styles.section}>
+                        {ev.image ? <img alt="" className={styles.gigHero} src={ev.image} /> : null}
                         <div className={styles.gigMeta}>
                             {[
                                 ev.kind,
@@ -613,6 +845,19 @@ const DiscoverGigsPage = () => {
             </div>
 
             <div className={styles.chipRow}>
+                {VIEWS.map(([key, label]) => (
+                    <button
+                        className={view === key ? styles.chipActive : styles.chip}
+                        key={key}
+                        onClick={() => setParam('view', key === 'list' ? null : key)}
+                        type="button"
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            <div className={styles.chipRow}>
                 {SORTS.map(([key, label]) => (
                     <button
                         className={sort === key ? styles.chipActive : styles.chip}
@@ -643,7 +888,9 @@ const DiscoverGigsPage = () => {
 
             {gigsQuery.isLoading ? (
                 <Spinner container size={24} />
-            ) : gigsQuery.isError ? null : events.length === 0 ? (
+            ) : gigsQuery.isError ? null : view === 'cal' ? (
+                calendar
+            ) : events.length === 0 ? (
                 <div className={styles.info}>
                     Nothing here yet.{' '}
                     {where === 'nearby' ? (
@@ -684,6 +931,14 @@ const DiscoverGigsPage = () => {
                             <div className={styles.festivalGrid}>
                                 {festivals.map((e) => (
                                     <div className={styles.festivalCard} key={`f-${e.id}`}>
+                                        {e.image ? (
+                                            <img
+                                                alt=""
+                                                className={styles.festivalImg}
+                                                loading="lazy"
+                                                src={e.image}
+                                            />
+                                        ) : null}
                                         <button
                                             className={`${styles.gigTitle} ${styles.textLink}`}
                                             onClick={() => setParam('event', e.id)}

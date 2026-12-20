@@ -1358,3 +1358,159 @@ button.albumCoverBox:not(:disabled) {
     border-radius: var(--theme-radius-md);
     background: var(--theme-colors-surface);
 }
+
+/* Gigs page: images (list thumbs, festival covers, detail hero) */
+.gigThumb {
+    flex: none;
+    width: 72px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+}
+
+.gigThumbEmpty {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 48px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    font-size: 0.85rem;
+    opacity: 0.5;
+}
+
+.festivalImg {
+    width: 100%;
+    height: 96px;
+    margin-bottom: 4px;
+    object-fit: cover;
+    border-radius: var(--theme-radius-md);
+}
+
+.gigHero {
+    width: 100%;
+    max-height: 280px;
+    object-fit: cover;
+    border-radius: var(--theme-radius-md);
+}
+
+/* Gigs page: calendar view (?view=cal) */
+.calWrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
+    min-width: 0;
+}
+
+.calHead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+}
+
+.calTitle {
+    min-width: 150px;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.calGrid {
+    display: grid;
+    gap: 4px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calDow {
+    padding: 2px 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    opacity: 0.6;
+}
+
+.calCell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    min-height: 88px;
+    padding: 4px;
+    overflow: hidden;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+    cursor: pointer;
+}
+
+.calCellOut {
+    opacity: 0.4;
+}
+
+.calToday {
+    border-color: var(--theme-colors-primary);
+}
+
+.calSelected {
+    border-color: var(--theme-colors-primary);
+    box-shadow: inset 0 0 0 1px var(--theme-colors-primary);
+}
+
+.calDay {
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+.calChip {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    width: 100%;
+    padding: 2px 3px;
+    overflow: hidden;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.72rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.calChip:hover {
+    background: var(--theme-colors-border);
+}
+
+.calChipClub {
+    border-left: 3px solid var(--theme-colors-border);
+}
+
+.calChipFestival {
+    border-left: 3px solid var(--theme-colors-primary);
+    font-weight: 600;
+}
+
+.calChipImg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    object-fit: cover;
+    border-radius: 3px;
+}
+
+.calChipText {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.calMore {
+    font-size: 0.7rem;
+    opacity: 0.6;
+}
