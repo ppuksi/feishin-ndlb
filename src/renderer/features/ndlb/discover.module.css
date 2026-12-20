@@ -1164,6 +1164,31 @@ button.albumCoverBox:not(:disabled) {
     list-style: none;
 }
 
+.tracklistRows {
+    display: flex;
+    flex-direction: column;
+}
+
+.tracklistRows > .track-row,
+.tracklistRows > .trackRow {
+    padding: 4px 0;
+}
+
+.tracklistRows > .track-row:last-child,
+.tracklistRows > .trackRow:last-child {
+    border-bottom: none;
+}
+
+.track-cue,
+.trackCue {
+    flex: none;
+    width: 42px;
+    text-align: right;
+    font-size: 0.74rem;
+    opacity: 0.55;
+    font-variant-numeric: tabular-nums;
+}
+
 .tracklistNum {
     display: inline-block;
     min-width: 24px;

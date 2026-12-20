@@ -3,12 +3,25 @@ import type { TracklistResponse } from '/@/renderer/features/ndlb/bridge';
 /**
  * Tracklist panel: what is actually in the mix.
  *
- * Shared by the DJ Sets page (owned sets: Navidrome tracks, or the video description when the set
- * is one continuous file) and the full-mix search rows (YouTube: the video's own description).
+ * Shared by the DJ Sets page (owned sets: Navidrome tracks, or 1001Tracklists / the video
+ * description when the set is one continuous file) and the full-mix search rows.
+ *
+ * Every line renders the shared TrackRow (same as Charts, Discover top songs and the search
+ * block): clickable artist, 30 s preview, remixes, Fetch / golden play when owned. The bridge
+ * enriches 1001Tracklists and description lines with Deezer preview/cover + ownership, so the
+ * rows carry the same data as the chart rows.
  */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+
 import styles from './discover.module.css';
 
-import { formatDur } from '/@/renderer/features/ndlb/mix-utils';
+import { type BridgeTarget, loadBridgeTarget } from '/@/renderer/features/ndlb/bridge';
+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
+import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { TrackRow, type TrackRowData } from '/@/renderer/features/ndlb/track-row';
+import { AppRoute } from '/@/renderer/router/routes';
+import { useCurrentServer } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 export interface TracklistState {
@@ -18,6 +31,67 @@ export interface TracklistState {
 }
 
 export const TracklistPanel = ({ state }: { state: TracklistState }) => {
+    const server = useCurrentServer();
+    const navigate = useNavigate();
+    const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
+    const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
+    const busy = useRef<Record<string, boolean>>({});
+    const generations = useRef<Record<string, number>>({});
+    const alive = useRef(true);
+
+    useEffect(() => {
+        alive.current = true;
+
+        return () => {
+            alive.current = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        loadBridgeTarget(server?.url).then((resolved) => {
+            if (!cancelled) {
+                setTarget(resolved);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [server?.url]);
+
+    const fetchRow = useCallback(
+        async (rowKey: string, artist: string, title: string) => {
+            if (!target || busy.current[rowKey]) {
+                return;
+            }
+
+            busy.current[rowKey] = true;
+            const generation = (generations.current[rowKey] ?? 0) + 1;
+            generations.current[rowKey] = generation;
+            const isAlive = () => alive.current && generations.current[rowKey] === generation;
+
+            try {
+                await fetchSingleTrack(
+                    target,
+                    artist,
+                    title,
+                    (next) => {
+                        if (isAlive()) {
+                            setRowStates((prev) => ({ ...prev, [rowKey]: next }));
+                        }
+                    },
+                    isAlive,
+                );
+            } finally {
+                busy.current[rowKey] = false;
+            }
+        },
+        [target],
+    );
+
     if (state.state === 'loading') {
         return (
             <div className={styles.tracklistPanel}>
@@ -79,24 +153,58 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
                     </>
                 ) : null}
             </div>
-            <ol className={styles.tracklist}>
-                {lines.map((line, idx) => (
-                    <li key={`${line.n ?? line.time ?? idx}|${line.title || ''}`}>
-                        <span className={styles.tracklistNum}>
-                            {line.n ?? line.time ?? idx + 1}
-                        </span>
-                        <span className={styles.tracklistArtist}>{line.artist}</span>
-                        <span className={styles.tracklistSep}> — </span>
-                        <span className={styles.tracklistTitle}>{line.title}</span>
-                        {line.durationSec ? (
-                            <span className={styles.tracklistDur}>
-                                {' '}
-                                · {formatDur(line.durationSec)}
-                            </span>
-                        ) : null}
-                    </li>
-                ))}
-            </ol>
+            <div className={styles.tracklistRows}>
+                {lines.map((line, idx) => {
+                    const artist = (line.artist || '').trim();
+                    const title = (line.title || '').trim();
+                    const rowKey = `${line.n ?? line.time ?? idx}|${artist}|${title}`;
+                    const row: TrackRowData = {
+                        album: line.album,
+                        artist,
+                        cover: line.cover,
+                        cue: line.time,
+                        deezerId: line.deezerId,
+                        durationMs:
+                            line.durationMs ??
+                            (line.durationSec ? line.durationSec * 1000 : undefined),
+                        owned: line.owned,
+                        preview: line.preview,
+                        rank: line.n ?? idx + 1,
+                        songId: line.songId,
+                        title,
+                    };
+
+                    return (
+                        <TrackRow
+                            key={rowKey}
+                            onFetch={
+                                artist && title ? () => fetchRow(rowKey, artist, title) : undefined
+                            }
+                            onOpenArtist={(name) =>
+                                navigate(
+                                    `${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(
+                                        name,
+                                    )}`,
+                                )
+                            }
+                            onRemix={(remixArtist, remixTitle) =>
+                                setRemixTarget({ artist: remixArtist, title: remixTitle })
+                            }
+                            row={row}
+                            serverId={server?.id}
+                            state={rowStates[rowKey]}
+                            target={target ?? null}
+                        />
+                    );
+                })}
+            </div>
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
+            ) : null}
         </div>
     );
 };

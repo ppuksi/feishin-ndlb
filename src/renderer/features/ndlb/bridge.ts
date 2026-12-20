@@ -1774,9 +1774,18 @@ export const fetchAdjacentArtists = async (
 };
 
 export interface TracklistLine {
+    album?: string;
     artist?: string;
+    /** Deezer enrichment (1001Tracklists / description lines): cover, preview, id */
+    cover?: string;
+    deezerId?: string;
+    durationMs?: number;
     durationSec?: number;
+    label?: string;
     n?: number;
+    /** true when the library holds the track (source "library" lines, or a matched line) */
+    owned?: boolean;
+    preview?: string;
     songId?: string;
     time?: string;
     title?: string;

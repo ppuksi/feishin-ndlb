@@ -25,6 +25,8 @@ export interface TrackRowData {
     album?: string;
     artist?: string;
     cover?: string;
+    /** cue stamp shown before the title (tracklist rows: "01:10") */
+    cue?: string;
     deezerId?: string;
     durationMs?: number;
     owned?: boolean;
@@ -71,6 +73,7 @@ export const TrackRow = ({
     return (
         <div className={styles.trackRow}>
             {row.rank ? <span className={styles.trackRank}>{row.rank}</span> : null}
+            {row.cue ? <span className={styles.trackCue}>{row.cue}</span> : null}
             {row.cover ? (
                 <img
                     alt=""
