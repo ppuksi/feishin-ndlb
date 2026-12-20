@@ -1,8 +1,7 @@
 /**
  * Gigs & Festivals page (/gigs) — upcoming club nights, concerts and festivals, matched to the library.
  *
- * Data: the gigs service on CT 130 (192.168.1.40:8692, LAN only, no token) — its OWN guest, separate
- * from the bridge. Contract: docs/gigs-festivals-vision-20261220.md §5.
+ * Data: the gigs service (its own URL in Settings -> ndlb, no token), separate from the bridge.
  *
  * Layout: stats line · When / Where / Sort chips + filter box · SOON · FESTIVALS cards ·
  * ON SALE SOON · CLUB NIGHTS & CONCERTS list · in-app event detail (title click) with Add to calendar.
@@ -713,6 +712,18 @@ const DiscoverGigsPage = () => {
         return (
             <div className={styles.page}>
                 <Spinner container size={26} />
+            </div>
+        );
+    }
+
+    if (!base) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.info}>
+                    {
+                        'No gigs service configured. Set the Gigs API base in Settings -> ndlb to see gigs and festivals.'
+                    }
+                </div>
             </div>
         );
     }

@@ -1,7 +1,6 @@
 /**
- * Request a single song: navidrome-lidarr-bridge POST /track -> tracklane (CT 126) -> slskd
- * (Soulseek) -> verified, tagged file into /media/pool/Music/Singles/<Artist>/, which
- * Navidrome's watcher scans in on the next pass.
+ * Request a single song: bridge POST /track -> the track fetch service -> the tagged file lands
+ * in the library's Singles folder, which Navidrome's watcher scans in on the next pass.
  *
  * Contract (bridge route, 2026-12-18):
  *   POST /track {artist,title}  202 job accepted (poll GET /track/<id>), or 200 with a

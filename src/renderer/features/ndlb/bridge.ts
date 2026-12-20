@@ -1924,12 +1924,9 @@ export const fetchTracklist = async (
 };
 
 /* ---------------------------------------------------------------------------------------------
- * Gigs & Festivals (CT 130 `gigs`, 192.168.1.40:8692) — its OWN service, not the bridge.
- * LAN only, no token. The base can be overridden in the same `ndlb` settings record
- * (`gigsApiBase`); the default is the guest's LAN address. JSON contract: the vision doc §5.
+ * Gigs & Festivals — its own service, not the bridge. No token. The base URL comes from the
+ * `ndlb` settings record (`gigsApiBase`); when it is empty the Gigs page is hidden.
  * ------------------------------------------------------------------------------------------- */
-
-export const DEFAULT_GIGS_API_BASE = 'http://192.168.1.40:8692';
 
 export interface GigsConfig {
     gigsApiBase?: string;
@@ -1956,7 +1953,7 @@ export const loadGigsBase = async (): Promise<string> => {
         }
     }
 
-    return (stored?.gigsApiBase || DEFAULT_GIGS_API_BASE).replace(/\/+$/, '');
+    return (stored?.gigsApiBase || '').replace(/\/+$/, '');
 };
 
 export interface GigEvent {
