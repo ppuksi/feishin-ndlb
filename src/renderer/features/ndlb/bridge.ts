@@ -2225,3 +2225,72 @@ export const deleteGigLocation = async (
         GIGS_TIMEOUT_LABEL,
     );
 };
+
+export interface MixFeed {
+    default?: boolean;
+    id: string;
+    label: string;
+    url: string;
+}
+
+/** GET /mix-feeds — the podcast engine's feeds (defaults flagged). */
+export const fetchMixFeeds = async (
+    target: BridgeTarget,
+    opts?: { signal?: AbortSignal },
+): Promise<{ feeds: MixFeed[] }> => {
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${target.baseUrl}/mix-feeds`, {
+                headers: authHeaders(target),
+                signal,
+            });
+            const data = (await res.json().catch(() => null)) as null | {
+                error?: string;
+                feeds?: MixFeed[];
+            };
+
+            if (!res.ok) {
+                throw new Error(data?.error || `bridge ${res.status}`);
+            }
+
+            return { feeds: data?.feeds ?? [] };
+        },
+        opts?.signal,
+        'mix feeds timed out',
+    );
+};
+
+/** POST /mix-feeds {add:{label,url}} | {remove:"<id or url>"} */
+export const updateMixFeeds = async (
+    target: BridgeTarget,
+    body: { add?: { label?: string; url: string }; remove?: string },
+    opts?: { signal?: AbortSignal },
+): Promise<{ feeds?: MixFeed[] }> => {
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${target.baseUrl}/mix-feeds`, {
+                body: JSON.stringify(body),
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...authHeaders(target),
+                },
+                method: 'POST',
+                signal,
+            });
+            const data = (await res.json().catch(() => null)) as null | {
+                error?: string;
+                feeds?: MixFeed[];
+            };
+
+            if (!res.ok) {
+                throw new Error(data?.error || `bridge ${res.status}`);
+            }
+
+            return { feeds: data?.feeds };
+        },
+        opts?.signal,
+        'mix feeds update timed out',
+    );
+};

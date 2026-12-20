@@ -1,8 +1,14 @@
 import isElectron from 'is-electron';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { readAutoFetch, writeAutoFetch } from '/@/renderer/features/ndlb/autofetch';
-import { deriveBridgeUrl } from '/@/renderer/features/ndlb/bridge';
+import {
+    type BridgeTarget,
+    deriveBridgeUrl,
+    fetchMixFeeds,
+    type MixFeed,
+    updateMixFeeds,
+} from '/@/renderer/features/ndlb/bridge';
 import {
     MIX_ENGINES,
     type MixedBag,
@@ -15,6 +21,7 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { useCurrentServer } from '/@/renderer/store';
+import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
@@ -197,6 +204,58 @@ export const NdlbSettings = memo(() => {
     const [tags, setTags] = useState<TagLists>(() => readTagLists());
     const [bag, setBag] = useState<MixedBag>(() => readMixedBag());
     const [autoFetch, setAutoFetch] = useState(() => readAutoFetch());
+    const [feeds, setFeeds] = useState<MixFeed[]>([]);
+    const [feedDraft, setFeedDraft] = useState({ label: '', url: '' });
+
+    const feedTarget = useMemo<BridgeTarget | null>(() => {
+        const url = normalizeUrl(baseUrl) || deriveBridgeUrl(currentServer?.url) || '';
+
+        return url ? { baseUrl: url, token } : null;
+    }, [baseUrl, currentServer?.url, token]);
+
+    useEffect(() => {
+        if (!feedTarget) {
+            return;
+        }
+        let cancelled = false;
+
+        fetchMixFeeds(feedTarget)
+            .then((res) => {
+                if (!cancelled) {
+                    setFeeds(res.feeds);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, [feedTarget]);
+
+    const addFeed = () => {
+        const url = feedDraft.url.trim();
+
+        if (!feedTarget || !url) {
+            return;
+        }
+        void updateMixFeeds(feedTarget, { add: { label: feedDraft.label.trim(), url } })
+            .then((res) => {
+                if (res.feeds) {
+                    setFeeds(res.feeds);
+                }
+                setFeedDraft({ label: '', url: '' });
+            })
+            .catch(() => {});
+    };
+
+    const removeFeed = (id: string) => {
+        if (!feedTarget) {
+            return;
+        }
+        void updateMixFeeds(feedTarget, { remove: id })
+            .then((res) => res.feeds && setFeeds(res.feeds))
+            .catch(() => {});
+    };
 
     const setBagValue = (next: MixedBag) => {
         setBag(next);
@@ -373,6 +432,59 @@ export const NdlbSettings = memo(() => {
             description:
                 'When a followed weekly show reports a new episode, hand it to the bridge mix download once.',
             title: 'Auto-fetch followed shows',
+        },
+        {
+            control: (
+                <Stack gap="xs">
+                    <Group gap="xs">
+                        <TextInput
+                            onChange={(e) =>
+                                setFeedDraft((d) => ({ ...d, label: e.currentTarget.value }))
+                            }
+                            placeholder="Label (optional)"
+                            size="xs"
+                            value={feedDraft.label}
+                            width={150}
+                        />
+                        <TextInput
+                            onChange={(e) =>
+                                setFeedDraft((d) => ({ ...d, url: e.currentTarget.value }))
+                            }
+                            placeholder="https://feed.example/rss.xml"
+                            size="xs"
+                            value={feedDraft.url}
+                            width={320}
+                        />
+                        <Button
+                            disabled={!feedDraft.url.trim()}
+                            onClick={addFeed}
+                            size="xs"
+                            variant="subtle"
+                        >
+                            +
+                        </Button>
+                    </Group>
+                    <Group gap="xs">
+                        {feeds.map((f) => (
+                            <span key={f.id}>
+                                <Badge variant="default">{f.label}</Badge>
+                                {f.default ? null : (
+                                    <Button
+                                        onClick={() => removeFeed(f.id)}
+                                        size="xs"
+                                        variant="subtle"
+                                    >
+                                        ×
+                                    </Button>
+                                )}
+                            </span>
+                        ))}
+                    </Group>
+                </Stack>
+            ),
+            description:
+                'Podcast-style RSS feeds the Podcast RSS source reads (audio enclosures required). The built-in RA Podcast feed is always there.',
+            title: 'Mix feeds (RSS)',
         },
         {
             control: <TagListsEditor lists={tags} onAdd={tagAdd} onRemove={tagRemove} />,
