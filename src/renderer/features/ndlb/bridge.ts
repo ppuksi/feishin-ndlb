@@ -1971,7 +1971,6 @@ export interface GigEvent {
     lineupCount?: number;
     links?: { event?: null | string; site?: null | string; tickets?: GigTicket[] };
     match?: GigMatch;
-    saleStart?: null | string;
     sources?: GigSource[];
     start: string;
     title: string;
@@ -2057,7 +2056,7 @@ export interface GigsResponse {
     generatedAt?: number;
     home?: { label?: string; lat: number; lon: number; source?: string };
     pending?: boolean;
-    sections?: { festivals?: string[]; onSaleSoon?: string[]; soon?: string[] };
+    sections?: { festivals?: string[]; soon?: string[] };
     total?: number;
 }
 

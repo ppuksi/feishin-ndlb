@@ -487,14 +487,6 @@ const DiscoverGigsPage = () => {
                 .filter((e): e is GigEvent => !!e),
         [byId, data?.sections?.festivals],
     );
-    const onSaleSoon = useMemo(
-        () =>
-            (data?.sections?.onSaleSoon ?? [])
-                .map((id) => byId.get(id))
-                .filter((e): e is GigEvent => !!e),
-        [byId, data?.sections?.onSaleSoon],
-    );
-
     const openArtist = useCallback(
         (name: string) => {
             navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
@@ -1220,21 +1212,6 @@ const DiscoverGigsPage = () => {
                                                 </a>
                                             ) : null}
                                         </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    ) : null}
-
-                    {onSaleSoon.length > 0 ? (
-                        <div className={styles.gigSection}>
-                            <div className={styles.sectionTitle}>
-                                On sale soon — announced, ticket window opens later
-                            </div>
-                            <div className={styles.twoCol}>
-                                {splitColumns(onSaleSoon).map((col, ci) => (
-                                    <div key={`salecol-${ci}`}>
-                                        {col.map((e) => row(e, `sale-${e.id}`))}
                                     </div>
                                 ))}
                             </div>
