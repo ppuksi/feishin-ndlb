@@ -481,7 +481,13 @@ const DiscoverDjSetsPage = () => {
         );
 
     const artistTags = Array.from(new Set([...adjItems.map((a) => a.name), ...myTags.artists]));
-    const showTags = Array.from(new Set([...INCOMING.shows.map((s) => s.label), ...myTags.shows]));
+    const showTags = Array.from(
+        new Set([
+            ...followItems.map((f) => f.label),
+            ...INCOMING.shows.map((s) => s.label),
+            ...myTags.shows,
+        ]),
+    );
     const festTags = Array.from(
         new Set([...INCOMING.festivals.map((f) => f.label), ...myTags.festivals]),
     );
@@ -491,9 +497,11 @@ const DiscoverDjSetsPage = () => {
         .join(' ');
 
     const festDate = (label: string): string => {
-        const ev = (festQuery.data?.events ?? []).find((e) =>
-            (e.title || '').toLowerCase().includes(label.toLowerCase()),
-        );
+        const esc = label.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i');
+        const ev = (festQuery.data?.events ?? [])
+            .filter((e) => re.test(e.title || ''))
+            .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')))[0];
         if (!ev?.start) {
             return '';
         }
