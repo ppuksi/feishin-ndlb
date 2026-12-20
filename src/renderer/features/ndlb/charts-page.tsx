@@ -1,5 +1,7 @@
 /**
- * Discover Charts page (/discover/charts): genre charts / genre Top-100 lists + full mixes.
+ * Top Lists page (/discover/charts): the chart picker (two compact rows: source, then its charts)
+ * + DJ mixes. Chart sources: Deezer editorial, EDM Top 100 playlists, Hardstyle.com, Beatport,
+ * Traxsource, Spotify (kworb) and Beatport's New & Rising movers.
  *
  * Charts: bridge GET /charts?genre= — Deezer editorial charts (all/pop/rap/rock/dance/electro/
  * rnb/alternative) and curated Deezer Top-100 playlists for EDM genres (hardstyle, trance, techno,
@@ -40,13 +42,14 @@ interface GenreDef {
 
 const MOVER_GENRE = '__movers__';
 
-const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
+const GENRE_GROUPS: { group: string; items: GenreDef[]; key: string }[] = [
     {
-        group: 'Tracking',
+        group: 'New & Rising',
         items: [{ key: MOVER_GENRE, label: 'New & Rising' }],
+        key: 'tracking',
     },
     {
-        group: 'Charts',
+        group: 'Deezer',
         items: [
             { key: 'all', label: 'Global Top' },
             { key: 'pop', label: 'Pop' },
@@ -57,6 +60,7 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
             { key: 'rnb', label: 'R&B' },
             { key: 'alternative', label: 'Alternative' },
         ],
+        key: 'deezer',
     },
     {
         group: 'EDM Top 100',
@@ -70,6 +74,7 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
             { key: 'dubstep', label: 'Dubstep' },
             { key: 'hardcore', label: 'Hardcore' },
         ],
+        key: 'edm',
     },
     {
         group: 'Hardstyle.com',
@@ -77,6 +82,7 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
             { key: 'hardstyle-com', label: 'Hardstyle Top 100' },
             { key: 'hardcore-com', label: 'Hardcore Top 100' },
         ],
+        key: 'hardstyle',
     },
     {
         group: 'Beatport',
@@ -95,6 +101,7 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
             { key: 'beatport-psy-trance', label: 'Psy-Trance' },
             { key: 'beatport-melodic', label: 'Melodic House & Techno' },
         ],
+        key: 'beatport',
     },
     {
         group: 'Traxsource',
@@ -102,19 +109,25 @@ const GENRE_GROUPS: { group: string; items: GenreDef[] }[] = [
             { key: 'traxsource-top', label: 'Traxsource Top 100' },
             { key: 'traxsource-preorders', label: 'Traxsource Pre-orders' },
         ],
+        key: 'traxsource',
     },
     {
-        group: 'Spotify (kworb)',
+        group: 'Spotify',
         items: [
             { key: 'spotify-global', label: 'Spotify Global' },
             { key: 'spotify-global-weekly', label: 'Spotify Global Weekly' },
             { key: 'spotify-finland', label: 'Spotify Finland' },
             { key: 'spotify-finland-weekly', label: 'Spotify Finland Weekly' },
         ],
+        key: 'spotify',
     },
 ];
 
 const ALL_GENRES: GenreDef[] = GENRE_GROUPS.flatMap((g) => g.items);
+
+/** The picker group that owns a chart key; unknown keys fall back to the first group. */
+const groupOfGenre = (key: string): string =>
+    GENRE_GROUPS.find((g) => g.items.some((it) => it.key === key))?.key || GENRE_GROUPS[0].key;
 
 /**
  * Remixes only exist where music gets remixed: the global chart, the electronic genres and the
@@ -151,6 +164,10 @@ const DiscoverChartsPage = () => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [genre, setGenre] = useState('all');
+    const [groupKey, setGroupKey] = useState(() => groupOfGenre('all'));
+    // remember the last chart picked inside each group, so flipping the groups back and forth
+    // lands on the chart you were looking at (the picker is two compact rows, not 38 chips)
+    const lastGenreByGroup = useRef<Record<string, string>>({});
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
     const busy = useRef<Record<string, boolean>>({});
@@ -178,6 +195,20 @@ const DiscoverChartsPage = () => {
     }, []);
 
     const genreLabel = ALL_GENRES.find((g) => g.key === genre)?.label || genre;
+
+    const chooseGroup = (key: string) => {
+        setGroupKey(key);
+        const group = GENRE_GROUPS.find((g) => g.key === key);
+        const last = lastGenreByGroup.current[key] || group?.items[0]?.key;
+        if (last) {
+            setGenre(last);
+        }
+    };
+
+    const chooseGenre = (key: string) => {
+        setGenre(key);
+        lastGenreByGroup.current[groupKey] = key;
+    };
 
     const isMovers = genre === MOVER_GENRE;
     const canQuery = !!target && !!server && server.type === ServerType.NAVIDROME;
@@ -316,18 +347,31 @@ const DiscoverChartsPage = () => {
 
     return (
         <div className={styles.page}>
-            <div className={styles.title}>Charts &amp; Mixes</div>
+            <div className={styles.title}>Top Lists</div>
 
-            <div className={styles.genreRows}>
-                {GENRE_GROUPS.map((group) => (
-                    <div className={styles.genreRow} key={group.group}>
-                        <span className={styles.genreGroup}>{group.group}</span>
-                        {group.items.map((g) => (
+            <div className={styles.chartPicker}>
+                <div className={styles.chartPickerRow}>
+                    {GENRE_GROUPS.map((group) => (
+                        <button
+                            className={`${styles.chip} ${group.key === groupKey ? styles.chipActive : ''}`}
+                            key={group.key}
+                            onClick={() => {
+                                chooseGroup(group.key);
+                            }}
+                            type="button"
+                        >
+                            {group.group}
+                        </button>
+                    ))}
+                </div>
+                {(GENRE_GROUPS.find((g) => g.key === groupKey)?.items.length ?? 0) > 1 ? (
+                    <div className={styles.chartPickerRow}>
+                        {(GENRE_GROUPS.find((g) => g.key === groupKey)?.items ?? []).map((g) => (
                             <button
                                 className={`${styles.chip} ${g.key === genre ? styles.chipActive : ''}`}
                                 key={g.key}
                                 onClick={() => {
-                                    setGenre(g.key);
+                                    chooseGenre(g.key);
                                 }}
                                 type="button"
                             >
@@ -335,7 +379,7 @@ const DiscoverChartsPage = () => {
                             </button>
                         ))}
                     </div>
-                ))}
+                ) : null}
             </div>
 
             {isMovers ? (
@@ -461,7 +505,7 @@ const DiscoverChartsPage = () => {
             )}
 
             {!isMovers ? (
-                <MixesSection note={genreLabel} query={mixQuery} title="Full mixes" />
+                <MixesSection note={genreLabel} query={mixQuery} title="DJ mixes" />
             ) : null}
             {remixTarget ? (
                 <RemixWindow

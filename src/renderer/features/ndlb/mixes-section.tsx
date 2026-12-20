@@ -45,7 +45,7 @@ interface MixesSectionProps {
     note?: string;
     /** the search string sent to mixlane / Mixcloud */
     query: string;
-    /** section title, default "Full mixes" */
+    /** section title, default "DJ mixes" */
     title?: string;
 }
 type MixJobState = { message?: string; state: 'done' | 'error' | 'idle' | 'running' };
@@ -57,7 +57,7 @@ export const MixesSection = ({
     defaultSort = 'top',
     note,
     query,
-    title = 'Full mixes',
+    title = 'DJ mixes',
 }: MixesSectionProps) => {
     const server = useCurrentServer();
     const serverUrl = server?.url;

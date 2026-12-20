@@ -3041,10 +3041,20 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 39) {
+                    // ndlb fork: the Charts tab is named Top Lists now (same id, same route)
+                    const chartsItem = state.general.sidebarItems.find(
+                        (item) => item.id === 'Charts',
+                    );
+                    if (chartsItem && chartsItem.label === 'Charts') {
+                        chartsItem.label = i18n.t('page.sidebar.charts');
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 38,
+            version: 39,
         },
     ),
 );

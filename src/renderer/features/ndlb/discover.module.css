@@ -667,6 +667,24 @@ button.albumCoverBox:not(:disabled) {
     cursor: pointer;
 }
 
+/* Top Lists page: compact two-row chart picker (source, then its charts). */
+.chart-picker,
+.chartPicker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.chart-picker-row,
+.chartPickerRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 0.82rem;
+}
+
 .genre-rows,
 .genreRows {
     display: flex;
