@@ -492,11 +492,6 @@ const DiscoverPage = () => {
                     <section className={styles.section}>
                         <div className={styles.sectionTitle}>
                             <span>Similar but not obvious</span>
-                            <span className={styles.source}>
-                                {discoverQuery.data?.source === 'musicdb'
-                                    ? `via musicdb explore · ${mode}`
-                                    : 'via ListenBrainz'}
-                            </span>
                         </div>
                         <div className={styles.chipRow}>
                             {(['conservative', 'balanced', 'adventurous'] as DiscoverMode[]).map(
@@ -643,12 +638,6 @@ const DiscoverPage = () => {
                         <section className={styles.section}>
                             <div className={styles.sectionTitle}>
                                 <span>Top songs</span>
-                                <span className={styles.source}>
-                                    via Deezer
-                                    {topSongs.length > 0
-                                        ? ` · ${topSongs.filter((s) => !s.owned).length} to fetch`
-                                        : ''}
-                                </span>
                             </div>
                             {topSongsQuery.isLoading ? (
                                 <Spinner container size={22} />
@@ -704,12 +693,6 @@ const DiscoverPage = () => {
                         <section className={styles.section}>
                             <div className={styles.sectionTitle}>
                                 <span>Similar songs</span>
-                                <span className={styles.source}>
-                                    fresh from neighbouring artists
-                                    {similarSongsQuery.data?.via
-                                        ? ` · ${similarSongsQuery.data.via}`
-                                        : ''}
-                                </span>
                             </div>
                             {similarSongsQuery.isLoading ? (
                                 <Spinner container size={22} />

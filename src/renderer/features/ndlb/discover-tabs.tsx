@@ -21,6 +21,7 @@ import {
     fetchRecentAdditions,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
@@ -67,7 +68,7 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
 
     const latestQuery = useQuery({
         enabled: !!target,
-        queryFn: ({ signal }) => fetchLatest(target as BridgeTarget, 18, { signal }),
+        queryFn: ({ signal }) => fetchLatest(target as BridgeTarget, 30, { signal }),
         queryKey: ['ndlb', 'latest', target?.baseUrl],
         retry: 1,
         staleTime: 10 * 60 * 1000,
@@ -162,7 +163,6 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>New artists</span>
-                        <span className={styles.source}>learned most recently</span>
                     </div>
                     <div className={styles.grid}>
                         {artists.map((a) => (
@@ -212,9 +212,6 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>New albums</span>
-                        <span className={styles.source}>
-                            newest releases · artist opens the artist · Request grabs it
-                        </span>
                     </div>
                     <div className={styles.grid}>
                         {albums.map((al) => {
@@ -307,34 +304,39 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>New tracks</span>
-                        <span className={styles.source}>
-                            release feed · 30 s preview · Fetch for the ones you want
-                        </span>
                     </div>
-                    <div>
-                        {songs.map((song) => {
-                            const title = cleanTrackTitle(song.title, song.artist);
-                            const key = `${song.artist || ''}|${title}`;
+                    <div className={styles.twoCol}>
+                        {splitColumns(songs).map((col, ci) => (
+                            <div className={styles.songList} key={`newsongcol${ci}`}>
+                                {col.map((song) => {
+                                    const title = cleanTrackTitle(song.title, song.artist);
+                                    const key = `${song.artist || ''}|${title}`;
 
-                            return (
-                                <TrackRow
-                                    key={key}
-                                    onFetch={() => fetchTrack(key, song.artist || '', title)}
-                                    onOpenArtist={openArtistName}
-                                    onRemix={(artist, title) => setRemixTarget({ artist, title })}
-                                    row={{
-                                        artist: song.artist,
-                                        cover: song.cover,
-                                        deezerId: song.deezerId,
-                                        durationMs: song.durationMs,
-                                        preview: song.preview,
-                                        title,
-                                    }}
-                                    state={songStates[key]}
-                                    target={target}
-                                />
-                            );
-                        })}
+                                    return (
+                                        <TrackRow
+                                            key={key}
+                                            onFetch={() =>
+                                                fetchTrack(key, song.artist || '', title)
+                                            }
+                                            onOpenArtist={openArtistName}
+                                            onRemix={(artist, title2) =>
+                                                setRemixTarget({ artist, title: title2 })
+                                            }
+                                            row={{
+                                                artist: song.artist,
+                                                cover: song.cover,
+                                                deezerId: song.deezerId,
+                                                durationMs: song.durationMs,
+                                                preview: song.preview,
+                                                title,
+                                            }}
+                                            state={songStates[key]}
+                                            target={target}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        ))}
                     </div>
                 </section>
             ) : null}
@@ -364,7 +366,7 @@ export const RecentAddedTab = ({
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const recentQuery = useQuery({
         enabled: !!target,
-        queryFn: ({ signal }) => fetchRecentAdditions(target as BridgeTarget, 12, { signal }),
+        queryFn: ({ signal }) => fetchRecentAdditions(target as BridgeTarget, 30, { signal }),
         queryKey: ['ndlb', 'recent', target?.baseUrl],
         retry: 1,
         staleTime: 2 * 60 * 1000,
@@ -403,8 +405,7 @@ export const RecentAddedTab = ({
         <>
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
-                    <span>Latest in your library</span>
-                    <span className={styles.source}>newest albums first</span>
+                    <span>Latest albums</span>
                 </div>
                 <div className={styles.grid}>
                     {albums.map((al) => (
@@ -455,26 +456,31 @@ export const RecentAddedTab = ({
             {tracks.length > 0 ? (
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
-                        <span>Tracks from them</span>
-                        <span className={styles.source}>all of it in one list</span>
+                        <span>Latest tracks</span>
                     </div>
-                    <div>
-                        {tracks.map((t) => (
-                            <TrackRow
-                                key={`${t.songId || ''}|${t.title}`}
-                                onRemix={(artist, title) => setRemixTarget({ artist, title })}
-                                row={{
-                                    album: t.album,
-                                    artist: t.artist,
-                                    cover: coverOf(t.albumId),
-                                    durationMs: t.durationMs,
-                                    owned: true,
-                                    songId: t.songId,
-                                    title: t.title,
-                                }}
-                                serverId={serverId}
-                                target={target}
-                            />
+                    <div className={styles.twoCol}>
+                        {splitColumns(tracks).map((col, ci) => (
+                            <div className={styles.songList} key={`latesttrackcol${ci}`}>
+                                {col.map((t) => (
+                                    <TrackRow
+                                        key={`${t.songId || ''}|${t.title}`}
+                                        onRemix={(artist, title) =>
+                                            setRemixTarget({ artist, title })
+                                        }
+                                        row={{
+                                            album: t.album,
+                                            artist: t.artist,
+                                            cover: coverOf(t.albumId),
+                                            durationMs: t.durationMs,
+                                            owned: true,
+                                            songId: t.songId,
+                                            title: t.title,
+                                        }}
+                                        serverId={serverId}
+                                        target={target}
+                                    />
+                                ))}
+                            </div>
                         ))}
                     </div>
                 </section>

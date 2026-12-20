@@ -462,24 +462,6 @@ const DiscoverChartsPage = () => {
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>{genreLabel}</span>
-                        <span className={styles.source}>
-                            {charts?.source === 'deezer-playlist' && charts.playlist
-                                ? `Deezer playlist “${charts.playlist.title}” · ${charts.playlist.nbTracks ?? ''} tracks`
-                                : charts?.source === 'kworb-spotify'
-                                  ? 'kworb.net / Spotify chart'
-                                  : charts?.source === 'traxsource'
-                                    ? 'traxsource.com chart'
-                                    : charts?.source === 'beatport'
-                                      ? 'beatport.com chart'
-                                      : charts?.source === 'beatport-releases'
-                                        ? 'beatport.com releases chart'
-                                        : charts?.source === 'hardstyle-com'
-                                          ? 'hardstyle.com chart'
-                                          : 'Deezer chart'}
-                            {charts?.count
-                                ? ` · ${charts.count} ${charts?.source === 'beatport-releases' ? 'releases' : 'tracks'}`
-                                : ''}
-                        </span>
                     </div>
                     {chartsQuery.isLoading ? (
                         <Spinner container size={22} />
@@ -513,9 +495,7 @@ const DiscoverChartsPage = () => {
                 </section>
             )}
 
-            {!isMovers ? (
-                <MixesSection note={genreLabel} query={mixQuery} title="DJ mixes" />
-            ) : null}
+            {!isMovers ? <MixesSection query={mixQuery} title="New" /> : null}
             {remixTarget ? (
                 <RemixWindow
                     artist={remixTarget.artist}

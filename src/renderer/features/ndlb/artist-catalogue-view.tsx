@@ -845,10 +845,6 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>Top songs</span>
-                        <span className={styles.source}>
-                            via Deezer · {topSongs.length || TOP_SONGS_LIMIT} tracks ·{' '}
-                            {topSongs.filter((s) => !s.owned).length} to fetch
-                        </span>
                     </div>
                     {topSongsQuery.isLoading ? (
                         <Spinner container size={22} />

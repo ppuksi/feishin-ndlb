@@ -42,8 +42,6 @@ interface MixesSectionProps {
     artist?: string;
     /** initial sort chip (defaults to 'top') */
     defaultSort?: MixSort;
-    /** extra context after the title (e.g. the chart genre) */
-    note?: string;
     /** the search string sent to mixlane / Mixcloud */
     query: string;
     /** section title, default "DJ mixes" */
@@ -60,7 +58,6 @@ type MixSource = 'mixcloud' | 'soundcloud' | 'youtube';
 export const MixesSection = ({
     artist,
     defaultSort = 'top',
-    note,
     query,
     title = 'DJ mixes',
 }: MixesSectionProps) => {
@@ -278,14 +275,6 @@ export const MixesSection = ({
         <section className={`${styles.section} ${styles.mixSection}`}>
             <div className={styles.sectionTitle}>
                 <span>{title}</span>
-                <span className={styles.source}>
-                    {note ? `${note} · ` : ''}
-                    {mixSource === 'youtube'
-                        ? 'YouTube · 10 min+ · via mixlane'
-                        : mixSource === 'mixcloud'
-                          ? 'Mixcloud · DJ mixes · play count'
-                          : 'SoundCloud · DJ mixes · via mixlane'}
-                </span>
                 <div className={styles.mixActions}>
                     {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
                         <button

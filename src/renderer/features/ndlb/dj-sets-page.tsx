@@ -142,7 +142,9 @@ const DiscoverDjSetsPage = () => {
     const [term, setTerm] = useState('');
     const [category, setCategory] = useState('all');
     const [sort, setSort] = useState<SortKey>('added');
-    const [showAll, setShowAll] = useState(false);
+    const [page, setPage] = useState(1);
+    const [ownColls, setOwnColls] = useState<Array<{ label: string; query: string }>>([]);
+    const [collTerm, setCollTerm] = useState('');
     const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
     const [incoming, setIncoming] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
@@ -163,6 +165,21 @@ const DiscoverDjSetsPage = () => {
             cancelled = true;
         };
     }, [serverUrl]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [category, sort, term]);
+
+    useEffect(() => {
+        try {
+            const stored = JSON.parse(window.localStorage.getItem('ndlb:collections') || '[]');
+            if (Array.isArray(stored)) {
+                setOwnColls(stored as Array<{ label: string; query: string }>);
+            }
+        } catch {
+            // no saved collections yet
+        }
+    }, []);
 
     const setsQuery = useQuery({
         enabled: !!target && server?.type === ServerType.NAVIDROME,
@@ -203,12 +220,14 @@ const DiscoverDjSetsPage = () => {
             .filter(Boolean)
             .sort()
             .pop();
+        const years = sets.map(yearOf).filter((y) => y > 1900);
 
         return {
             added,
             artists: artists.size,
+            firstYear: years.length > 0 ? Math.min(...years) : 0,
             hours,
-            latestYear: Math.max(0, ...sets.map(yearOf)),
+            latestYear: years.length > 0 ? Math.max(...years) : 0,
         };
     }, [sets]);
 
@@ -264,8 +283,10 @@ const DiscoverDjSetsPage = () => {
         return out;
     }, [category, sets, sort, term]);
 
-    const shown = showAll ? visible : visible.slice(0, 12);
-
+    const SET_PAGE_SIZE = 50;
+    const pageCount = Math.max(1, Math.ceil(visible.length / SET_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, page), pageCount);
+    const shown = visible.slice((safePage - 1) * SET_PAGE_SIZE, safePage * SET_PAGE_SIZE);
     const coverOf = (albumId?: string): string | undefined =>
         albumId
             ? getItemImageUrl({
@@ -335,16 +356,30 @@ const DiscoverDjSetsPage = () => {
 
     const followItems = showsQuery.data?.items ?? [];
     const adjItems = adjQuery.data?.items ?? [];
-    const adjFrom = adjItems.find((a) => a.name === adjTerm)?.from || '';
+
+    const saveCollections = (next: Array<{ label: string; query: string }>) => {
+        setOwnColls(next);
+        try {
+            window.localStorage.setItem('ndlb:collections', JSON.stringify(next));
+        } catch {
+            // storage unavailable: the chips last for this session only
+        }
+    };
+
+    const addCollection = () => {
+        const label = collTerm.trim();
+        if (!label) {
+            return;
+        }
+        saveCollections([...ownColls.filter((c) => c.label !== label), { label, query: label }]);
+        setCollTerm('');
+    };
 
     return (
         <div className={styles.page}>
             <div className={styles.header}>
                 <div className={styles.heading}>
                     <span className={styles.title}>DJ Sets</span>
-                    <span className={styles.seed}>
-                        {sets.length > 0 ? `${sets.length} sets in your library` : 'your library'}
-                    </span>
                 </div>
             </div>
 
@@ -359,9 +394,14 @@ const DiscoverDjSetsPage = () => {
                     <span>
                         <b>{stats.artists}</b> artists
                     </span>
-                    <span>
-                        newest year <b>{stats.latestYear || '–'}</b>
-                    </span>
+                    {stats.firstYear > 0 ? (
+                        <span>
+                            span{' '}
+                            <b>
+                                {stats.firstYear}–{stats.latestYear}
+                            </b>
+                        </span>
+                    ) : null}
                     {stats.added ? (
                         <span>
                             last added <b>{stats.added}</b>
@@ -412,7 +452,7 @@ const DiscoverDjSetsPage = () => {
                                 <Button
                                     onClick={() => {
                                         setTerm((pickOfDay.artist || '').trim());
-                                        setShowAll(true);
+                                        setPage(1);
                                         setCategory('all');
                                     }}
                                     size="xs"
@@ -428,10 +468,7 @@ const DiscoverDjSetsPage = () => {
 
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
-                    <span>In your library</span>
-                    <span className={styles.source}>
-                        {visible.length} of {sets.length} · click to open · golden play
-                    </span>
+                    <span>Library</span>
                 </div>
 
                 {scanPending ? (
@@ -496,7 +533,6 @@ const DiscoverDjSetsPage = () => {
                                 miw={240}
                                 onChange={(e) => {
                                     setTerm(e.currentTarget.value);
-                                    setShowAll(true);
                                 }}
                                 placeholder="Filter sets (artist, show, year)…"
                                 size="sm"
@@ -580,10 +616,26 @@ const DiscoverDjSetsPage = () => {
                             </div>
                         )}
 
-                        {visible.length > 12 && !showAll ? (
-                            <div>
-                                <Button onClick={() => setShowAll(true)} size="xs" variant="subtle">
-                                    Show all {visible.length}
+                        {pageCount > 1 ? (
+                            <div className={styles.chipRow}>
+                                <Button
+                                    disabled={safePage <= 1}
+                                    onClick={() => setPage(safePage - 1)}
+                                    size="xs"
+                                    variant="subtle"
+                                >
+                                    Previous
+                                </Button>
+                                <span className={styles.info}>
+                                    {safePage} / {pageCount}
+                                </span>
+                                <Button
+                                    disabled={safePage >= pageCount}
+                                    onClick={() => setPage(safePage + 1)}
+                                    size="xs"
+                                    variant="subtle"
+                                >
+                                    Next
                                 </Button>
                             </div>
                         ) : null}
@@ -594,9 +646,6 @@ const DiscoverDjSetsPage = () => {
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>Collections</span>
-                    <span className={styles.source}>
-                        filled = in your library · empty = search for it
-                    </span>
                 </div>
                 {SERIES.map((series) => {
                     const owned = new Map<number, DjSetRow>();
@@ -614,7 +663,7 @@ const DiscoverDjSetsPage = () => {
                     return (
                         <div key={series.key}>
                             <div className={styles.info}>
-                                {series.label} · {owned.size} of {years.length} in your library
+                                {series.label} {owned.size}/{years.length}
                             </div>
                             <div className={styles.chipRow}>
                                 {years.map((y) => {
@@ -652,10 +701,53 @@ const DiscoverDjSetsPage = () => {
                         </div>
                     );
                 })}
+                {ownColls.length > 0 ? (
+                    <div className={styles.chipRow}>
+                        {ownColls.map((c) => (
+                            <button
+                                className={
+                                    gapQuery?.label === c.label ? styles.chipActive : styles.chip
+                                }
+                                key={c.label}
+                                onClick={() => {
+                                    setGapQuery(
+                                        gapQuery?.label === c.label
+                                            ? null
+                                            : { label: c.label, query: c.query },
+                                    );
+                                    setIncoming('');
+                                }}
+                                onDoubleClick={() =>
+                                    saveCollections(ownColls.filter((x) => x.label !== c.label))
+                                }
+                                title={`Search ${c.query} (double-click removes)`}
+                                type="button"
+                            >
+                                {c.label}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                <div className={styles.artistLookup}>
+                    <TextInput
+                        miw={240}
+                        onChange={(e) => setCollTerm(e.currentTarget.value)}
+                        placeholder="Add a collection…"
+                        size="sm"
+                        value={collTerm}
+                    />
+                    <Button
+                        disabled={!collTerm.trim()}
+                        onClick={addCollection}
+                        size="xs"
+                        variant="subtle"
+                    >
+                        +
+                    </Button>
+                </div>
                 {gapQuery ? (
                     <MixesSection
                         defaultSort="newest"
-                        note="missing from your collection"
                         query={gapQuery.query}
                         title={gapQuery.label}
                     />
@@ -664,96 +756,7 @@ const DiscoverDjSetsPage = () => {
 
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
-                    <span>Incoming</span>
-                    <span className={styles.source}>
-                        weekly shows and festival sets worth grabbing · pick one
-                    </span>
-                </div>
-                <div className={styles.info}>Weekly shows</div>
-                {followItems.length > 0 ? (
-                    <div className={styles.mixList}>
-                        {followItems.map((f) => (
-                            <div className={styles.mixRow} key={f.key}>
-                                <div className={styles.mixRowCols}>
-                                    <span className={styles.mixRowTitle}>{f.label}</span>
-                                    <span className={styles.mixRowMeta}>
-                                        {f.latest && f.latest.episode
-                                            ? `latest #${f.latest.episode} · ${f.latest.title || ''}`
-                                            : 'no numbered episode found online'}
-                                        {f.ownedMax
-                                            ? ` · you have up to #${f.ownedMax}`
-                                            : ' · none in your library'}
-                                        {f.behind ? ` · ${f.behind} behind` : ''}
-                                    </span>
-                                </div>
-                                <span className={styles.mixRowSlot}>
-                                    {f.latest?.url ? (
-                                        <a
-                                            className={styles.textLink}
-                                            href={f.latest.url}
-                                            rel="noreferrer"
-                                            target="_blank"
-                                            title={f.latest.title}
-                                        >
-                                            Latest
-                                        </a>
-                                    ) : null}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                ) : showsQuery.data?.pending ? (
-                    <div className={styles.info}>
-                        <Spinner container size={18} /> Checking the weekly shows…
-                    </div>
-                ) : null}
-                <div className={styles.chipRow}>
-                    {INCOMING.shows.map((item) => (
-                        <button
-                            className={incoming === item.label ? styles.chipActive : styles.chip}
-                            key={item.label}
-                            onClick={() => {
-                                setIncoming(incoming === item.label ? '' : item.label);
-                                setGapQuery(null);
-                            }}
-                            type="button"
-                        >
-                            {item.label}
-                        </button>
-                    ))}
-                </div>
-                <div className={styles.info}>Festivals</div>
-                <div className={styles.chipRow}>
-                    {INCOMING.festivals.map((item) => (
-                        <button
-                            className={incoming === item.label ? styles.chipActive : styles.chip}
-                            key={item.label}
-                            onClick={() => {
-                                setIncoming(incoming === item.label ? '' : item.label);
-                                setGapQuery(null);
-                            }}
-                            type="button"
-                        >
-                            {item.label}
-                        </button>
-                    ))}
-                </div>
-                {activeIncoming ? (
-                    <MixesSection
-                        defaultSort="newest"
-                        note={activeIncoming.label}
-                        query={`${activeIncoming.query} ${year}`}
-                        title={activeIncoming.label}
-                    />
-                ) : null}
-            </section>
-
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Next to your sets</span>
-                    <span className={styles.source}>
-                        artists adjacent to the ones you collect · pick one to search their sets
-                    </span>
+                    <span>Discover</span>
                 </div>
                 {adjItems.length > 0 ? (
                     <>
@@ -773,16 +776,10 @@ const DiscoverDjSetsPage = () => {
                         {adjTerm ? (
                             <MixesSection
                                 defaultSort="newest"
-                                note={adjFrom ? `next to ${adjFrom}` : undefined}
                                 query={`${adjTerm} dj set ${year}`}
                                 title={adjTerm}
                             />
-                        ) : (
-                            <div className={styles.info}>
-                                {adjFrom ? '' : ''}Pick a name to search their full sets, newest
-                                first.
-                            </div>
-                        )}
+                        ) : null}
                     </>
                 ) : adjQuery.data?.pending ? (
                     <div className={styles.info}>
@@ -793,12 +790,99 @@ const DiscoverDjSetsPage = () => {
 
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
-                    <span>Fresh sets</span>
-                    <span className={styles.source}>newest full sets uploaded this year</span>
+                    <span>Upcoming</span>
                 </div>
+                <div className={styles.twoCol}>
+                    <div>
+                        <div className={styles.info}>Weekly shows</div>
+                        {followItems.length > 0 ? (
+                            <div className={styles.mixList}>
+                                {followItems.map((f) => (
+                                    <div className={styles.mixRow} key={f.key}>
+                                        <div className={styles.mixRowCols}>
+                                            <span className={styles.mixRowTitle}>{f.label}</span>
+                                            <span className={styles.mixRowMeta}>
+                                                {f.latest && f.latest.episode
+                                                    ? `latest #${f.latest.episode} · ${f.latest.title || ''}`
+                                                    : 'no numbered episode found online'}
+                                                {f.ownedMax
+                                                    ? ` · you have up to #${f.ownedMax}`
+                                                    : ' · none in your library'}
+                                                {f.behind ? ` · ${f.behind} behind` : ''}
+                                            </span>
+                                        </div>
+                                        <span className={styles.mixRowSlot}>
+                                            {f.latest?.url ? (
+                                                <a
+                                                    className={styles.textLink}
+                                                    href={f.latest.url}
+                                                    rel="noreferrer"
+                                                    target="_blank"
+                                                    title={f.latest.title}
+                                                >
+                                                    Latest
+                                                </a>
+                                            ) : null}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : showsQuery.data?.pending ? (
+                            <div className={styles.info}>
+                                <Spinner container size={18} /> Checking the weekly shows…
+                            </div>
+                        ) : null}
+                        <div className={styles.chipRow}>
+                            {INCOMING.shows.map((item) => (
+                                <button
+                                    className={
+                                        incoming === item.label ? styles.chipActive : styles.chip
+                                    }
+                                    key={item.label}
+                                    onClick={() => {
+                                        setIncoming(incoming === item.label ? '' : item.label);
+                                        setGapQuery(null);
+                                    }}
+                                    type="button"
+                                >
+                                    {item.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div>
+                        <div className={styles.info}>Festivals</div>
+                        <div className={styles.chipRow}>
+                            {INCOMING.festivals.map((item) => (
+                                <button
+                                    className={
+                                        incoming === item.label ? styles.chipActive : styles.chip
+                                    }
+                                    key={item.label}
+                                    onClick={() => {
+                                        setIncoming(incoming === item.label ? '' : item.label);
+                                        setGapQuery(null);
+                                    }}
+                                    type="button"
+                                >
+                                    {item.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+                {activeIncoming ? (
+                    <MixesSection
+                        defaultSort="newest"
+                        query={`${activeIncoming.query} ${year}`}
+                        title={activeIncoming.label}
+                    />
+                ) : null}
+            </section>
+
+            <section className={styles.section}>
                 <MixesSection
                     defaultSort="newest"
-                    note="newest uploads"
                     query={`full dj set ${year}`}
                     title="Fresh sets"
                 />
@@ -807,7 +891,6 @@ const DiscoverDjSetsPage = () => {
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>Find a DJ set</span>
-                    <span className={styles.source}>search YouTube / Mixcloud / SoundCloud</span>
                 </div>
                 <div className={styles.artistLookup}>
                     <TextInput
