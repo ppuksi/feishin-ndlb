@@ -65,8 +65,10 @@ export const PreviewButton = ({
     url?: string;
 }) => {
     const [playing, setPlaying] = useState(false);
+    const [looking, setLooking] = useState(false);
     const mine = useRef<HTMLAudioElement | null>(null);
     const timer = useRef<null | number>(null);
+    const mounted = useRef(true);
     const stopMine = useCallback(() => {
         const audio = mine.current;
 
@@ -86,7 +88,10 @@ export const PreviewButton = ({
     }, []);
 
     useEffect(() => {
+        mounted.current = true;
+
         return () => {
+            mounted.current = false;
             if (timer.current !== null) {
                 window.clearTimeout(timer.current);
                 timer.current = null;
@@ -131,12 +136,30 @@ export const PreviewButton = ({
     };
 
     const toggle = async () => {
+        if (looking) {
+            return;
+        }
         if (playing) {
             stopMine();
 
             return;
         }
-        const resolvedUrl = lazy ? (await lazy().catch(() => null)) || url || null : url || null;
+        // Resolving a URL is a bridge round trip: show it on the button and lock it, so a slow
+        // bridge cannot be clicked twice into two overlapping previews.
+        setLooking(true);
+        let resolvedUrl: null | string;
+        try {
+            resolvedUrl = lazy ? (await lazy().catch(() => null)) || url || null : url || null;
+        } finally {
+            if (mounted.current) {
+                setLooking(false);
+            }
+        }
+        if (!mounted.current) {
+            // the route changed while the URL was in flight: an Audio created now would have no
+            // owner and the unmount cleanup has already run, so it would play to the end
+            return;
+        }
 
         if (currentStop) {
             // tell the other button it stopped: its state would otherwise keep showing the stop icon
@@ -156,13 +179,26 @@ export const PreviewButton = ({
 
     return (
         <button
-            aria-label={playing ? 'Stop preview' : 'Play 30 second preview'}
+            aria-label={
+                looking
+                    ? 'Looking up the preview'
+                    : playing
+                      ? 'Stop preview'
+                      : 'Play 30 second preview'
+            }
             className={styles.previewBtn}
+            disabled={looking}
             onClick={toggle}
-            title={playing ? 'Stop preview' : `Play 30 s preview${title ? `: ${title}` : ''}`}
+            title={
+                looking
+                    ? 'Looking up the preview…'
+                    : playing
+                      ? 'Stop preview'
+                      : `Play 30 s preview${title ? `: ${title}` : ''}`
+            }
             type="button"
         >
-            {playing ? '■' : '▶'}
+            {looking ? '…' : playing ? '■' : '▶'}
         </button>
     );
 };

@@ -175,7 +175,7 @@ const DiscoverDjSetsPage = () => {
     });
 
     const showsQuery = useQuery({
-        enabled: !!target,
+        enabled: !!target && server?.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) => fetchShows(target as BridgeTarget, { signal }),
         queryKey: ['ndlb', 'shows', target?.baseUrl],
         // the first check runs in the bridge worker (4 mixlane searches); poll until it lands
@@ -185,7 +185,7 @@ const DiscoverDjSetsPage = () => {
     });
 
     const adjQuery = useQuery({
-        enabled: !!target,
+        enabled: !!target && server?.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) => fetchAdjacentArtists(target as BridgeTarget, { signal }),
         queryKey: ['ndlb', 'adjacent-artists', target?.baseUrl],
         refetchInterval: (query) => (query.state.data?.pending ? 5000 : false),

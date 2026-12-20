@@ -14,7 +14,7 @@
  * picks a random owned artist. "Shuffle" asks for a new random seed.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './discover.module.css';
@@ -34,6 +34,7 @@ import {
 import { FreshDiscoveriesTab, RecentAddedTab } from '/@/renderer/features/ndlb/discover-tabs';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
+import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer, usePlayerSong } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -78,7 +79,7 @@ const DiscoverPage = () => {
     const [artistTerm, setArtistTerm] = useState('');
     const [mode, setMode] = useState<DiscoverMode>('balanced');
     const [roll, setRoll] = useState(0);
-    const deferredTerm = useDeferredValue(artistTerm);
+    const deferredTerm = useDebounced(artistTerm, 350);
     const term = deferredTerm.trim();
 
     useEffect(() => {
@@ -96,11 +97,18 @@ const DiscoverPage = () => {
     }, [serverUrl]);
 
     const nonce = explicit?.nonce ?? 0;
+    const currentPlayingId =
+        currentSong?.albumArtists?.[0]?.id || currentSong?.artists?.[0]?.id || '';
+    // The playing song seeds the page ONCE (the first non-empty value it ever has). A seed that
+    // followed every track change would yank the page to a different artist mid-browse; the
+    // "Seed: playing song" button is the explicit way back to whatever is playing now.
+    const playingSeedRef = useRef('');
+    if (!playingSeedRef.current) {
+        playingSeedRef.current = currentPlayingId;
+    }
     // explicit set with no id means "bridge, pick a random artist" (Shuffle): do NOT fall back
     // to the playing song, or Shuffle would look dead whenever something is playing.
-    const requestedSeed = explicit
-        ? explicit.id
-        : currentSong?.albumArtists?.[0]?.id || currentSong?.artists?.[0]?.id;
+    const requestedSeed = explicit ? explicit.id : playingSeedRef.current || undefined;
 
     const pendingSince = useRef<null | number>(null);
 
@@ -191,6 +199,16 @@ const DiscoverPage = () => {
 
     const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
     const songBusy = useRef<Record<string, boolean>>({});
+    // a poll loop must stop writing once the page is gone (the lane can take minutes)
+    const aliveRef = useRef(true);
+
+    useEffect(() => {
+        aliveRef.current = true;
+
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
 
     const fetchSimilarSong = useCallback(
         async (key: string, artist: string, title: string) => {
@@ -204,7 +222,7 @@ const DiscoverPage = () => {
                     artist,
                     title,
                     (next) => setSongStates((prev) => ({ ...prev, [key]: next })),
-                    () => true,
+                    () => aliveRef.current,
                 );
             } finally {
                 songBusy.current[key] = false;
@@ -325,7 +343,13 @@ const DiscoverPage = () => {
         }
 
         return null;
-    }, [discoverReady, discoverQuery.data, discoverQuery.error, discoverQuery.isLoading]);
+    }, [
+        discoverReady,
+        discoverQuery.data,
+        discoverQuery.error,
+        discoverQuery.isLoading,
+        server?.type,
+    ]);
 
     const pinSeed = (next: DiscoverMode) => {
         setMode(next);
@@ -382,6 +406,21 @@ const DiscoverPage = () => {
                             <span className={styles.seed}>Seed: {seedLabel}</span>
                         </div>
                         <div className={styles.headerActions}>
+                            {currentPlayingId && currentPlayingId !== requestedSeed ? (
+                                <Button
+                                    onClick={() =>
+                                        setExplicit({
+                                            id: currentPlayingId,
+                                            nonce: (explicit?.nonce ?? 0) + 1,
+                                        })
+                                    }
+                                    size="sm"
+                                    title="Seed Discover with the song playing right now"
+                                    variant="subtle"
+                                >
+                                    Seed: playing song
+                                </Button>
+                            ) : null}
                             <Button
                                 disabled={!discoverReady || discoverQuery.isFetching}
                                 onClick={shuffle}

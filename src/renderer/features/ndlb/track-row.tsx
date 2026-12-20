@@ -18,6 +18,7 @@ import styles from '/@/renderer/features/ndlb/discover.module.css';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { remixEligible, RemixRButton } from '/@/renderer/features/ndlb/remix-window';
+import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 
 export interface TrackRowData {
@@ -61,7 +62,8 @@ export const TrackRow = ({
     state,
     target,
 }: TrackRowProps) => {
-    const owned = Boolean(row.owned && row.songId);
+    const owned = Boolean(row.owned);
+    const playable = Boolean(row.owned && row.songId);
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const canRemix = Boolean(onRemix) && remixEligible(row.durationMs);
@@ -158,8 +160,11 @@ export const TrackRow = ({
                 title={row.title}
                 url={row.preview}
             />
-            {owned ? (
+            {playable ? (
                 <LibraryPlayButton serverId={serverId} songId={row.songId} title={row.title} />
+            ) : owned ? (
+                // owned but no songId to play: never fall through to Fetch and pull a second copy
+                <Badge variant="default">In library</Badge>
             ) : !hideFetch && onFetch ? (
                 <Button disabled={pending || done} onClick={onFetch} size="xs" variant="subtle">
                     {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}

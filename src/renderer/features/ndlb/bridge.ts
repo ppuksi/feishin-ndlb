@@ -98,6 +98,49 @@ const authHeaders = (target: BridgeTarget): Record<string, string> => {
     return target.token ? { 'X-NDLB-Token': target.token } : {};
 };
 
+/**
+ * A bridge call that cannot leave a button spinning forever: the request gets its own timeout,
+ * an outer AbortSignal (react-query's, a caller's) still cancels it, and a timeout surfaces as a
+ * readable error instead of a bare AbortError. A cancelled parent keeps throwing AbortError so
+ * react-query treats it as a cancelled query rather than a failure.
+ */
+const withBridgeTimeout = async <T>(
+    timeoutMs: number,
+    run: (signal: AbortSignal) => Promise<T>,
+    outer?: AbortSignal,
+): Promise<T> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const forward = () => controller.abort();
+
+    if (outer) {
+        if (outer.aborted) {
+            controller.abort();
+        } else {
+            outer.addEventListener('abort', forward, { once: true });
+        }
+    }
+
+    try {
+        return await run(controller.signal);
+    } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError' && !outer?.aborted) {
+            throw new Error('bridge request timed out');
+        }
+
+        throw err;
+    } finally {
+        window.clearTimeout(timer);
+        outer?.removeEventListener('abort', forward);
+    }
+};
+
+/** A preview URL lookup is one bridge DB read: 10 s is generous, and matches the mpv command cap. */
+const PREVIEW_TIMEOUT_MS = 10000;
+
+/** /request and /tracklist both wait on a lane: long enough for a queue, short enough to fail. */
+const LANE_READ_TIMEOUT_MS = 30000;
+
 const MISSING_CACHE_TTL_MS = 300000; // 5 min: the bridge caches /missing for 10 min anyway
 
 const MISSING_LS_PREFIX = 'ndlb:missing:';
@@ -214,27 +257,33 @@ export const peekMissing = (target: BridgeTarget, artistId: string): MissingResp
 export const requestMissingAlbum = async (
     target: BridgeTarget,
     mbid: string,
+    timeoutMs = LANE_READ_TIMEOUT_MS,
 ): Promise<{ albumId?: number; alreadyOwned?: boolean; requested?: string }> => {
-    const res = await fetch(`${target.baseUrl}/request`, {
-        body: JSON.stringify({ mbid }),
-        headers: {
-            'Content-Type': 'application/json',
-            ...authHeaders(target),
-        },
-        method: 'POST',
+    // This was the one POST without a cap: a stalled bridge left the tile on "Requesting..."
+    // with its button disabled until the app was reloaded.
+    return withBridgeTimeout(timeoutMs, async (signal) => {
+        const res = await fetch(`${target.baseUrl}/request`, {
+            body: JSON.stringify({ mbid }),
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders(target),
+            },
+            method: 'POST',
+            signal,
+        });
+
+        const data = (await res.json().catch(() => null)) as null | {
+            albumId?: number;
+            error?: string;
+            requested?: string;
+        };
+
+        if (!res.ok) {
+            throw new Error(data?.error || `bridge ${res.status}`);
+        }
+
+        return data ?? {};
     });
-
-    const data = (await res.json().catch(() => null)) as null | {
-        albumId?: number;
-        error?: string;
-        requested?: string;
-    };
-
-    if (!res.ok) {
-        throw new Error(data?.error || `bridge ${res.status}`);
-    }
-
-    return data ?? {};
 };
 
 export interface DiscographyResponse {
@@ -433,16 +482,26 @@ export const fetchLibPreview = async (
 ): Promise<null | string> => {
     const params = new URLSearchParams({ id: songId });
 
-    const res = await fetch(`${target.baseUrl}/libpreview?${params.toString()}`, {
-        headers: authHeaders(target),
-    });
-    const data = (await res.json().catch(() => null)) as null | { url?: string };
+    // A preview is a button, not a data table: never let it hang. Any failure (timeout, 500,
+    // offline) is the same answer to the caller, "no URL", and the button just stops.
+    try {
+        const data = await withBridgeTimeout(PREVIEW_TIMEOUT_MS, async (signal) => {
+            const res = await fetch(`${target.baseUrl}/libpreview?${params.toString()}`, {
+                headers: authHeaders(target),
+                signal,
+            });
 
-    if (!res.ok) {
+            if (!res.ok) {
+                return null;
+            }
+
+            return (await res.json().catch(() => null)) as null | { url?: string };
+        });
+
+        return data?.url || null;
+    } catch {
         return null;
     }
-
-    return data?.url || null;
 };
 
 /** GET /preview?deezerId= — fresh signed 30 s preview URL (Deezer URLs expire in ~15 min). */
@@ -452,16 +511,24 @@ export const fetchFreshPreview = async (
 ): Promise<null | string> => {
     const params = new URLSearchParams({ deezerId });
 
-    const res = await fetch(`${target.baseUrl}/preview?${params.toString()}`, {
-        headers: authHeaders(target),
-    });
-    const data = (await res.json().catch(() => null)) as null | { preview?: string };
+    try {
+        const data = await withBridgeTimeout(PREVIEW_TIMEOUT_MS, async (signal) => {
+            const res = await fetch(`${target.baseUrl}/preview?${params.toString()}`, {
+                headers: authHeaders(target),
+                signal,
+            });
 
-    if (!res.ok) {
+            if (!res.ok) {
+                return null;
+            }
+
+            return (await res.json().catch(() => null)) as null | { preview?: string };
+        });
+
+        return data?.preview || null;
+    } catch {
         return null;
     }
-
-    return data?.preview || null;
 };
 
 export interface MoverItem {
@@ -1653,7 +1720,7 @@ export const fetchShows = async (
         headers: authHeaders(target),
         signal: opts?.signal,
     });
-    const data = (await res.json().catch(() => null)) as ShowsResponse | null;
+    const data = (await res.json().catch(() => null)) as null | ShowsResponse;
 
     if (!res.ok) {
         throw new Error(data?.error || `bridge ${res.status}`);
@@ -1732,7 +1799,7 @@ export interface TracklistResponse {
 /** GET /tracklist?albumId= | ?videoId= — what is actually in the mix (DB 7 d). */
 export const fetchTracklist = async (
     target: BridgeTarget,
-    opts: { albumId?: string; signal?: AbortSignal; videoId?: string },
+    opts: { albumId?: string; signal?: AbortSignal; timeoutMs?: number; videoId?: string },
 ): Promise<TracklistResponse> => {
     const params = new URLSearchParams();
 
@@ -1744,15 +1811,23 @@ export const fetchTracklist = async (
         params.set('videoId', opts.videoId);
     }
 
-    const res = await fetch(`${target.baseUrl}/tracklist?${params.toString()}`, {
-        headers: authHeaders(target),
-        signal: opts.signal,
-    });
-    const data = (await res.json().catch(() => null)) as TracklistResponse | null;
+    // The bridge may have to read a YouTube page for this one (yt-dlp): a timeout turns a hung
+    // lookup into a visible "Tracklist lookup failed" instead of a permanent spinner.
+    return withBridgeTimeout(
+        opts.timeoutMs ?? LANE_READ_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${target.baseUrl}/tracklist?${params.toString()}`, {
+                headers: authHeaders(target),
+                signal,
+            });
+            const data = (await res.json().catch(() => null)) as null | TracklistResponse;
 
-    if (!res.ok) {
-        throw new Error(data?.error || `bridge ${res.status}`);
-    }
+            if (!res.ok) {
+                throw new Error(data?.error || `bridge ${res.status}`);
+            }
 
-    return data ?? {};
+            return data ?? {};
+        },
+        opts.signal,
+    );
 };

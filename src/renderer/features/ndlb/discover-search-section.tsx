@@ -8,7 +8,7 @@
  * carry the Fetch button (single-song lane) - the same actions as the Charts and artist pages.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -24,6 +24,7 @@ import {
 } from '/@/renderer/features/ndlb/bridge';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
+import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -44,7 +45,7 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
     const navigate = useNavigate();
-    const deferred = useDeferredValue(query);
+    const deferred = useDebounced(query, 350);
     const q = (deferred || '').trim();
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);

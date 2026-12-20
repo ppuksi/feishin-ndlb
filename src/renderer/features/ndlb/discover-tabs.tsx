@@ -9,7 +9,7 @@
  *                     their tracks gathered together (bridge /recent), i.e. "my latest downloads".
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -52,6 +52,16 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
     const requestBusy = useRef<Record<string, boolean>>({});
     const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
     const songBusy = useRef<Record<string, boolean>>({});
+    // a poll loop must stop writing once the tab is gone (the lane can take minutes)
+    const aliveRef = useRef(true);
+
+    useEffect(() => {
+        aliveRef.current = true;
+
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
 
     const latestQuery = useQuery({
         enabled: !!target,
@@ -122,7 +132,7 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                     artist,
                     title,
                     (next) => setSongStates((prev) => ({ ...prev, [key]: next })),
-                    () => true,
+                    () => aliveRef.current,
                 );
             } finally {
                 songBusy.current[key] = false;
