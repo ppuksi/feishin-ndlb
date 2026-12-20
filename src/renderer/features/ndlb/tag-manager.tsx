@@ -11,6 +11,7 @@ import { useState } from 'react';
 import styles from './discover.module.css';
 
 import { Button } from '/@/shared/components/button/button';
+import { Modal } from '/@/shared/components/modal/modal';
 import { Select } from '/@/shared/components/select/select';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 
@@ -57,6 +58,7 @@ export const TagListsEditor = ({ lists, onAdd, onRemove }: TagListsEditorProps) 
         <div className={styles.tagEditor}>
             <div className={styles.chipRow}>
                 <Select
+                    comboboxProps={{ zIndex: 600 }}
                     data={KINDS.map(([value, label]) => ({ label, value }))}
                     onChange={(value) => value && setKind(value as TagKind)}
                     size="xs"
@@ -115,17 +117,16 @@ interface TagManagerModalProps extends TagListsEditorProps {
 }
 
 export const TagManagerModal = ({ lists, onAdd, onClose, onRemove }: TagManagerModalProps) => (
-    <div className={styles.modalBackdrop} onClick={onClose}>
-        <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.modalHead}>
-                <span className={styles.colTitle}>Discover tags</span>
-                <Button onClick={onClose} size="xs" variant="subtle">
-                    Done
-                </Button>
-            </div>
+    <Modal
+        handlers={{ close: onClose, open: () => {}, toggle: () => {} }}
+        opened
+        size="md"
+        title="Discover tags"
+    >
+        <div className={styles.tagEditor}>
             <TagListsEditor lists={lists} onAdd={onAdd} onRemove={onRemove} />
         </div>
-    </div>
+    </Modal>
 );
 
 export default TagListsEditor;
