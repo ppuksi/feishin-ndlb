@@ -15,7 +15,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { generatePath, useNavigate } from 'react-router';
+import { generatePath, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './discover.module.css';
 
@@ -56,8 +56,25 @@ const DiscoverPage = () => {
     // explicit: an artist id chosen for this seed, or undefined for "bridge picks a random one"
     const [explicit, setExplicit] = useState<null | { id?: string; nonce: number }>(null);
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
-    /** DISCOVER (this seed) | NEW & FRESH | LATEST (my recent library additions) */
-    const [tab, setTab] = useState<'discover' | 'fresh' | 'latest'>('discover');
+    // DISCOVER (this seed) | NEW & FRESH | LATEST (my recent library additions). The tab lives in
+    // the URL (?tab=fresh / ?tab=latest) so that opening an album and pressing Back lands on the
+    // tab you left, not on plain Discover.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tabParam = searchParams.get('tab');
+    const tab: 'discover' | 'fresh' | 'latest' =
+        tabParam === 'fresh' || tabParam === 'latest' ? tabParam : 'discover';
+    const setTab = useCallback(
+        (next: 'discover' | 'fresh' | 'latest') => {
+            const params = new URLSearchParams(searchParams);
+            if (next === 'discover') {
+                params.delete('tab');
+            } else {
+                params.set('tab', next);
+            }
+            setSearchParams(params, { replace: false });
+        },
+        [searchParams, setSearchParams],
+    );
     const [artistTerm, setArtistTerm] = useState('');
     const [mode, setMode] = useState<DiscoverMode>('balanced');
     const [roll, setRoll] = useState(0);
@@ -354,9 +371,9 @@ const DiscoverPage = () => {
             </div>
 
             {tab === 'fresh' ? (
-                <FreshDiscoveriesTab target={target as BridgeTarget} />
+                <FreshDiscoveriesTab target={target} />
             ) : tab === 'latest' ? (
-                <RecentAddedTab serverId={serverId} target={target as BridgeTarget} />
+                <RecentAddedTab serverId={serverId} target={target} />
             ) : (
                 <>
                     <div className={styles.header}>

@@ -1477,8 +1477,13 @@ export interface LatestResponse {
 
 export interface LatestSongRow {
     artist?: string;
+    cover?: string;
+    /** Deezer track id (bridge lookup) — lets the preview button re-mint a fresh URL */
+    deezerId?: string;
+    durationMs?: number;
     genre?: string;
     link?: string;
+    preview?: string;
     published?: string;
     source?: string;
     title: string;
@@ -1596,6 +1601,154 @@ export const fetchRecentAdditions = async (
         signal: opts?.signal,
     });
     const data = (await res.json().catch(() => null)) as null | RecentResponse;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+/** One followed weekly show: latest episode online vs the newest episode you own. */
+export interface ShowFollowItem {
+    behind?: null | number;
+    key: string;
+    label: string;
+    latest?: null | {
+        channel?: string;
+        durationSec?: number | string;
+        episode?: number;
+        id?: string;
+        title?: string;
+        uploadDate?: string;
+        url?: string;
+        views?: number | string;
+    };
+    ownedMax?: null | number;
+    query?: string;
+}
+
+export interface ShowsResponse {
+    cached?: boolean;
+    error?: string;
+    generatedAt?: number;
+    items?: ShowFollowItem[];
+    note?: string;
+    pending?: boolean;
+    refreshing?: boolean;
+}
+
+/** GET /shows — weekly shows: latest episode number online + the newest you own (DB ~6 h). */
+export const fetchShows = async (
+    target: BridgeTarget,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<ShowsResponse> => {
+    const params = new URLSearchParams();
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/shows?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as ShowsResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+/** An artist adjacent to the artists whose DJ sets the library holds. */
+export interface AdjacentArtist {
+    deezerId?: string;
+    /** the owned set artist this suggestion came from */
+    from?: string;
+    image?: string;
+    name: string;
+}
+
+export interface AdjacentArtistsResponse {
+    cached?: boolean;
+    error?: string;
+    generatedAt?: number;
+    items?: AdjacentArtist[];
+    note?: string;
+    pending?: boolean;
+    refreshing?: boolean;
+    seeds?: string[];
+}
+
+/** GET /adjacent-artists — artists next to the ones you own DJ sets from (DB ~24 h). */
+export const fetchAdjacentArtists = async (
+    target: BridgeTarget,
+    opts?: { refresh?: boolean; signal?: AbortSignal },
+): Promise<AdjacentArtistsResponse> => {
+    const params = new URLSearchParams();
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
+
+    const res = await fetch(`${target.baseUrl}/adjacent-artists?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts?.signal,
+    });
+    const data = (await res.json().catch(() => null)) as AdjacentArtistsResponse | null;
+
+    if (!res.ok) {
+        throw new Error(data?.error || `bridge ${res.status}`);
+    }
+
+    return data ?? {};
+};
+
+export interface TracklistLine {
+    artist?: string;
+    durationSec?: number;
+    n?: number;
+    songId?: string;
+    time?: string;
+    title?: string;
+}
+
+export interface TracklistResponse {
+    albumId?: string;
+    artist?: string;
+    cached?: boolean;
+    error?: string;
+    lines?: TracklistLine[];
+    name?: string;
+    note?: string;
+    /** "library" (Navidrome tracks) | "youtube" (video description) | "none" */
+    source?: string;
+    url?: string;
+    videoId?: string;
+}
+
+/** GET /tracklist?albumId= | ?videoId= — what is actually in the mix (DB 7 d). */
+export const fetchTracklist = async (
+    target: BridgeTarget,
+    opts: { albumId?: string; signal?: AbortSignal; videoId?: string },
+): Promise<TracklistResponse> => {
+    const params = new URLSearchParams();
+
+    if (opts.albumId) {
+        params.set('albumId', opts.albumId);
+    }
+
+    if (opts.videoId) {
+        params.set('videoId', opts.videoId);
+    }
+
+    const res = await fetch(`${target.baseUrl}/tracklist?${params.toString()}`, {
+        headers: authHeaders(target),
+        signal: opts.signal,
+    });
+    const data = (await res.json().catch(() => null)) as TracklistResponse | null;
 
     if (!res.ok) {
         throw new Error(data?.error || `bridge ${res.status}`);

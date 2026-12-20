@@ -1125,3 +1125,61 @@ button.albumCoverBox:not(:disabled) {
     gap: 8px;
     margin-top: 2px;
 }
+
+.cardActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+/* --- Tracklist panel (under a mix row) --- */
+.tracklistPanel {
+    margin: 2px 0 10px 92px;
+    padding: 8px 12px;
+    border-left: 2px solid var(--theme-colors-border);
+    font-size: 0.82rem;
+    opacity: 0.92;
+}
+
+.tracklistHead {
+    margin-bottom: 6px;
+    font-size: 0.74rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.65;
+}
+
+.tracklistEmpty {
+    opacity: 0.7;
+}
+
+.tracklist {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tracklistNum {
+    display: inline-block;
+    min-width: 24px;
+    opacity: 0.55;
+    font-variant-numeric: tabular-nums;
+}
+
+.tracklistArtist {
+    font-weight: 600;
+}
+
+.tracklistSep {
+    opacity: 0.5;
+}
+
+.tracklistDur {
+    opacity: 0.6;
+    font-variant-numeric: tabular-nums;
+}

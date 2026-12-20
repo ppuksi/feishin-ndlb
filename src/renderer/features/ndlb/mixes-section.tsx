@@ -15,6 +15,7 @@ import {
     type BridgeTarget,
     fetchMixes,
     fetchMixJob,
+    fetchTracklist,
     loadBridgeTarget,
     type MixItem,
     requestMixDownload,
@@ -25,6 +26,7 @@ import {
     type MixSort,
     sortMixes,
 } from '/@/renderer/features/ndlb/mix-utils';
+import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/tracklist-panel';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
@@ -65,6 +67,8 @@ export const MixesSection = ({
     const [mixSort, setMixSort] = useState<MixSort>(defaultSort);
     const [mixLimit, setMixLimit] = useState(MIX_PAGE);
     const [mixJobs, setMixJobs] = useState<Record<string, MixJobState>>({});
+    const [tlOpen, setTlOpen] = useState<Record<string, boolean>>({});
+    const [tlStates, setTlStates] = useState<Record<string, TracklistState>>({});
     const mixBusy = useRef<Record<string, boolean>>({});
     const mixStartedAt = useRef<Record<string, number>>({});
 
@@ -193,6 +197,33 @@ export const MixesSection = ({
         [artist, target],
     );
 
+    const toggleTracklist = useCallback(
+        async (videoId: string) => {
+            if (!videoId || !target) {
+                return;
+            }
+            const opening = !tlOpen[videoId];
+            setTlOpen((prev) => ({ ...prev, [videoId]: opening }));
+            if (!opening || tlStates[videoId]) {
+                return;
+            }
+            setTlStates((prev) => ({ ...prev, [videoId]: { state: 'loading' } }));
+            try {
+                const data = await fetchTracklist(target, { videoId });
+                setTlStates((prev) => ({ ...prev, [videoId]: { data, state: 'done' } }));
+            } catch (err) {
+                setTlStates((prev) => ({
+                    ...prev,
+                    [videoId]: {
+                        error: err instanceof Error ? err.message : 'lookup failed',
+                        state: 'error',
+                    },
+                }));
+            }
+        },
+        [target, tlOpen, tlStates],
+    );
+
     const rawAll = mixesQuery.data?.items ?? [];
     const mixes = sortMixes(rawAll, mixSort);
     const visible = mixes.slice(0, mixLimit);
@@ -268,65 +299,91 @@ export const MixesSection = ({
                         const state = job?.state ?? 'idle';
                         const inLibrary = !!mix.inLibrary || state === 'done';
 
+                        // rows from musicdb carry no `source`; the active source chip decides
+                        const canTracklist =
+                            !!mix.id &&
+                            (mix.source ? mix.source === 'youtube' : mixSource === 'youtube');
+
                         return (
-                            <div className={styles.mixRow} key={mix.id || mix.title}>
-                                {mix.thumbnail ? (
-                                    <img
-                                        alt=""
-                                        className={styles.mixRowThumb}
-                                        onError={(e) => {
-                                            (e.currentTarget as HTMLImageElement).style.display =
-                                                'none';
-                                        }}
-                                        src={mix.thumbnail}
-                                    />
-                                ) : null}
-                                <div className={styles.mixRowCols}>
-                                    {mix.url ? (
-                                        <a
-                                            className={`${styles.mixRowTitle} ${styles.textLink}`}
-                                            href={mix.url}
-                                            rel="noreferrer"
-                                            target="_blank"
-                                            title={mix.title}
-                                        >
-                                            {mix.title}
-                                        </a>
-                                    ) : (
-                                        <span className={styles.mixRowTitle} title={mix.title}>
-                                            {mix.title}
+                            <div key={mix.id || mix.title}>
+                                <div className={styles.mixRow}>
+                                    {mix.thumbnail ? (
+                                        <img
+                                            alt=""
+                                            className={styles.mixRowThumb}
+                                            onError={(e) => {
+                                                (
+                                                    e.currentTarget as HTMLImageElement
+                                                ).style.display = 'none';
+                                            }}
+                                            src={mix.thumbnail}
+                                        />
+                                    ) : null}
+                                    <div className={styles.mixRowCols}>
+                                        {mix.url ? (
+                                            <a
+                                                className={`${styles.mixRowTitle} ${styles.textLink}`}
+                                                href={mix.url}
+                                                rel="noreferrer"
+                                                target="_blank"
+                                                title={mix.title}
+                                            >
+                                                {mix.title}
+                                            </a>
+                                        ) : (
+                                            <span className={styles.mixRowTitle} title={mix.title}>
+                                                {mix.title}
+                                            </span>
+                                        )}
+                                        <span className={styles.mixRowMeta} title={mix.title}>
+                                            {[
+                                                mixDateLabel(mix),
+                                                mix.channel,
+                                                formatDur(mix.durationSec),
+                                                mix.views ? `${mix.views} plays` : '',
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
                                         </span>
-                                    )}
-                                    <span className={styles.mixRowMeta} title={mix.title}>
-                                        {[
-                                            mixDateLabel(mix),
-                                            mix.channel,
-                                            formatDur(mix.durationSec),
-                                            mix.views ? `${mix.views} plays` : '',
-                                        ]
-                                            .filter(Boolean)
-                                            .join(' · ')}
+                                    </div>
+                                    <span className={styles.mixRowSlot}>
+                                        {canTracklist ? (
+                                            <Button
+                                                onClick={() => toggleTracklist(mix.id as string)}
+                                                size="xs"
+                                                variant="subtle"
+                                            >
+                                                {tlOpen[mix.id as string]
+                                                    ? 'Hide tracks'
+                                                    : 'Tracklist'}
+                                            </Button>
+                                        ) : null}
+                                        {inLibrary ? (
+                                            <Badge variant="default">In library</Badge>
+                                        ) : state === 'running' ? (
+                                            <span className={styles.requestNote}>Downloading…</span>
+                                        ) : (
+                                            <Button
+                                                disabled={!mix.id}
+                                                onClick={() => downloadMix(mix)}
+                                                size="xs"
+                                                variant="subtle"
+                                            >
+                                                {state === 'error' ? 'Retry' : 'Download'}
+                                            </Button>
+                                        )}
+                                        {state === 'error' && job?.message ? (
+                                            <span className={styles.requestError}>
+                                                {job.message}
+                                            </span>
+                                        ) : null}
                                     </span>
                                 </div>
-                                <span className={styles.mixRowSlot}>
-                                    {inLibrary ? (
-                                        <Badge variant="default">In library</Badge>
-                                    ) : state === 'running' ? (
-                                        <span className={styles.requestNote}>Downloading…</span>
-                                    ) : (
-                                        <Button
-                                            disabled={!mix.id}
-                                            onClick={() => downloadMix(mix)}
-                                            size="xs"
-                                            variant="subtle"
-                                        >
-                                            {state === 'error' ? 'Retry' : 'Download'}
-                                        </Button>
-                                    )}
-                                    {state === 'error' && job?.message ? (
-                                        <span className={styles.requestError}>{job.message}</span>
-                                    ) : null}
-                                </span>
+                                {canTracklist &&
+                                tlOpen[mix.id as string] &&
+                                tlStates[mix.id as string] ? (
+                                    <TracklistPanel state={tlStates[mix.id as string]} />
+                                ) : null}
                             </div>
                         );
                     })}

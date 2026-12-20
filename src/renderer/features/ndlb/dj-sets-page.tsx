@@ -20,12 +20,16 @@ import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import {
     type BridgeTarget,
     type DjSetRow,
+    fetchAdjacentArtists,
     fetchDjSets,
+    fetchShows,
+    fetchTracklist,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { formatDur } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
+import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/tracklist-panel';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
@@ -103,6 +107,8 @@ const INCOMING: {
     shows: [
         { label: 'A State of Trance', query: 'A State of Trance episode' },
         { label: 'Group Therapy', query: 'Group Therapy Above & Beyond radio' },
+        { label: 'VONYC Sessions', query: 'VONYC Sessions Paul van Dyk' },
+        { label: 'Find Your Harmony', query: 'Find Your Harmony Andrew Rayel' },
         { label: 'ASOT Yearmix', query: 'A State of Trance Yearmix' },
         { label: 'Essential Mix', query: 'BBC Essential Mix' },
     ],
@@ -140,6 +146,9 @@ const DiscoverDjSetsPage = () => {
     const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
     const [incoming, setIncoming] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
+    const [adjTerm, setAdjTerm] = useState('');
+    const [tlOpen, setTlOpen] = useState<Record<string, boolean>>({});
+    const [tlStates, setTlStates] = useState<Record<string, TracklistState>>({});
 
     useEffect(() => {
         let cancelled = false;
@@ -163,6 +172,25 @@ const DiscoverDjSetsPage = () => {
         refetchInterval: (query) => (query.state.data?.pending ? 5000 : false),
         retry: 1,
         staleTime: 10 * 60 * 1000,
+    });
+
+    const showsQuery = useQuery({
+        enabled: !!target,
+        queryFn: ({ signal }) => fetchShows(target as BridgeTarget, { signal }),
+        queryKey: ['ndlb', 'shows', target?.baseUrl],
+        // the first check runs in the bridge worker (4 mixlane searches); poll until it lands
+        refetchInterval: (query) => (query.state.data?.pending ? 5000 : false),
+        retry: 1,
+        staleTime: 10 * 60 * 1000,
+    });
+
+    const adjQuery = useQuery({
+        enabled: !!target,
+        queryFn: ({ signal }) => fetchAdjacentArtists(target as BridgeTarget, { signal }),
+        queryKey: ['ndlb', 'adjacent-artists', target?.baseUrl],
+        refetchInterval: (query) => (query.state.data?.pending ? 5000 : false),
+        retry: 1,
+        staleTime: 20 * 60 * 1000,
     });
 
     const sets = useMemo(() => setsQuery.data?.items ?? [], [setsQuery.data]);
@@ -283,6 +311,31 @@ const DiscoverDjSetsPage = () => {
 
     const openAlbum = (albumId: string) =>
         navigate(generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId }));
+
+    const toggleTracklist = async (albumId: string) => {
+        const opening = !tlOpen[albumId];
+        setTlOpen((prev) => ({ ...prev, [albumId]: opening }));
+        if (!opening || tlStates[albumId]) {
+            return;
+        }
+        setTlStates((prev) => ({ ...prev, [albumId]: { state: 'loading' } }));
+        try {
+            const data = await fetchTracklist(target, { albumId });
+            setTlStates((prev) => ({ ...prev, [albumId]: { data, state: 'done' } }));
+        } catch (err) {
+            setTlStates((prev) => ({
+                ...prev,
+                [albumId]: {
+                    error: err instanceof Error ? err.message : 'lookup failed',
+                    state: 'error',
+                },
+            }));
+        }
+    };
+
+    const followItems = showsQuery.data?.items ?? [];
+    const adjItems = adjQuery.data?.items ?? [];
+    const adjFrom = adjItems.find((a) => a.name === adjTerm)?.from || '';
 
     return (
         <div className={styles.page}>
@@ -456,48 +509,64 @@ const DiscoverDjSetsPage = () => {
                         ) : (
                             <div className={styles.mixList}>
                                 {shown.map((m) => (
-                                    <div className={styles.mixRow} key={m.albumId || m.name}>
-                                        <img
-                                            alt=""
-                                            className={styles.mixRowThumb}
-                                            loading="lazy"
-                                            onError={(e) => {
-                                                (
-                                                    e.currentTarget as HTMLImageElement
-                                                ).style.display = 'none';
-                                            }}
-                                            src={coverOf(m.albumId)}
-                                        />
-                                        <div className={styles.mixRowCols}>
-                                            <button
-                                                className={`${styles.mixRowTitle} ${styles.textLink}`}
-                                                onClick={() => openAlbum(m.albumId)}
-                                                title={`Open ${m.name}`}
-                                                type="button"
-                                            >
-                                                {prettyName(m.name)}
-                                            </button>
-                                            <span className={styles.mixRowMeta}>
-                                                {[
-                                                    m.artist,
-                                                    m.year,
-                                                    formatDur(m.durationSec),
-                                                    `${m.songCount ?? 0} track${
-                                                        (m.songCount ?? 0) === 1 ? '' : 's'
-                                                    }`,
-                                                    m.created ? `added ${dateOf(m.created)}` : '',
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
+                                    <div key={m.albumId || m.name}>
+                                        <div className={styles.mixRow}>
+                                            <img
+                                                alt=""
+                                                className={styles.mixRowThumb}
+                                                loading="lazy"
+                                                onError={(e) => {
+                                                    (
+                                                        e.currentTarget as HTMLImageElement
+                                                    ).style.display = 'none';
+                                                }}
+                                                src={coverOf(m.albumId)}
+                                            />
+                                            <div className={styles.mixRowCols}>
+                                                <button
+                                                    className={`${styles.mixRowTitle} ${styles.textLink}`}
+                                                    onClick={() => openAlbum(m.albumId)}
+                                                    title={`Open ${m.name}`}
+                                                    type="button"
+                                                >
+                                                    {prettyName(m.name)}
+                                                </button>
+                                                <span className={styles.mixRowMeta}>
+                                                    {[
+                                                        m.artist,
+                                                        m.year,
+                                                        formatDur(m.durationSec),
+                                                        `${m.songCount ?? 0} track${
+                                                            (m.songCount ?? 0) === 1 ? '' : 's'
+                                                        }`,
+                                                        m.created
+                                                            ? `added ${dateOf(m.created)}`
+                                                            : '',
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </span>
+                                            </div>
+                                            <span className={styles.mixRowSlot}>
+                                                <Button
+                                                    onClick={() => toggleTracklist(m.albumId)}
+                                                    size="xs"
+                                                    variant="subtle"
+                                                >
+                                                    {tlOpen[m.albumId]
+                                                        ? 'Hide tracks'
+                                                        : 'Tracklist'}
+                                                </Button>
+                                                <LibraryAlbumPlayButton
+                                                    albumId={m.albumId}
+                                                    serverId={serverId}
+                                                    title={m.name}
+                                                />
                                             </span>
                                         </div>
-                                        <span className={styles.mixRowSlot}>
-                                            <LibraryAlbumPlayButton
-                                                albumId={m.albumId}
-                                                serverId={serverId}
-                                                title={m.name}
-                                            />
-                                        </span>
+                                        {tlOpen[m.albumId] && tlStates[m.albumId] ? (
+                                            <TracklistPanel state={tlStates[m.albumId]} />
+                                        ) : null}
                                     </div>
                                 ))}
                             </div>
@@ -593,6 +662,43 @@ const DiscoverDjSetsPage = () => {
                     </span>
                 </div>
                 <div className={styles.info}>Weekly shows</div>
+                {followItems.length > 0 ? (
+                    <div className={styles.mixList}>
+                        {followItems.map((f) => (
+                            <div className={styles.mixRow} key={f.key}>
+                                <div className={styles.mixRowCols}>
+                                    <span className={styles.mixRowTitle}>{f.label}</span>
+                                    <span className={styles.mixRowMeta}>
+                                        {f.latest && f.latest.episode
+                                            ? `latest #${f.latest.episode} · ${f.latest.title || ''}`
+                                            : 'no numbered episode found online'}
+                                        {f.ownedMax
+                                            ? ` · you have up to #${f.ownedMax}`
+                                            : ' · none in your library'}
+                                        {f.behind ? ` · ${f.behind} behind` : ''}
+                                    </span>
+                                </div>
+                                <span className={styles.mixRowSlot}>
+                                    {f.latest?.url ? (
+                                        <a
+                                            className={styles.textLink}
+                                            href={f.latest.url}
+                                            rel="noreferrer"
+                                            target="_blank"
+                                            title={f.latest.title}
+                                        >
+                                            Latest
+                                        </a>
+                                    ) : null}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : showsQuery.data?.pending ? (
+                    <div className={styles.info}>
+                        <Spinner container size={18} /> Checking the weekly shows…
+                    </div>
+                ) : null}
                 <div className={styles.chipRow}>
                     {INCOMING.shows.map((item) => (
                         <button
@@ -631,6 +737,49 @@ const DiscoverDjSetsPage = () => {
                         query={`${activeIncoming.query} ${year}`}
                         title={activeIncoming.label}
                     />
+                ) : null}
+            </section>
+
+            <section className={styles.section}>
+                <div className={styles.sectionTitle}>
+                    <span>Next to your sets</span>
+                    <span className={styles.source}>
+                        artists adjacent to the ones you collect · pick one to search their sets
+                    </span>
+                </div>
+                {adjItems.length > 0 ? (
+                    <>
+                        <div className={styles.chipRow}>
+                            {adjItems.map((a) => (
+                                <button
+                                    className={adjTerm === a.name ? styles.chipActive : styles.chip}
+                                    key={a.name}
+                                    onClick={() => setAdjTerm(adjTerm === a.name ? '' : a.name)}
+                                    title={`Next to ${a.from}`}
+                                    type="button"
+                                >
+                                    {a.name}
+                                </button>
+                            ))}
+                        </div>
+                        {adjTerm ? (
+                            <MixesSection
+                                defaultSort="newest"
+                                note={adjFrom ? `next to ${adjFrom}` : undefined}
+                                query={`${adjTerm} dj set ${year}`}
+                                title={adjTerm}
+                            />
+                        ) : (
+                            <div className={styles.info}>
+                                {adjFrom ? '' : ''}Pick a name to search their full sets, newest
+                                first.
+                            </div>
+                        )}
+                    </>
+                ) : adjQuery.data?.pending ? (
+                    <div className={styles.info}>
+                        <Spinner container size={18} /> Looking up adjacent artists…
+                    </div>
                 ) : null}
             </section>
 

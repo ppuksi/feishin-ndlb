@@ -2,10 +2,14 @@
  * The two non-seed tabs of the Discover page:
  *   - "NEW & FRESH"  (FreshDiscoveriesTab): what the store learned / saw released most recently —
  *                     newest artists, newest albums, newest feed tracks (bridge /latest).
+ *                     Albums: the artist opens the Discover artist page and "Request" hands the
+ *                     release group to Lidarr. Tracks: the shared TrackRow (clickable title and
+ *                     artist, 30 s Deezer preview, Fetch through the single-song lane).
  *   - "LATEST"       (RecentAddedTab): what came into the library lately — newest albums with
  *                     their tracks gathered together (bridge /recent), i.e. "my latest downloads".
  */
 import { useQuery } from '@tanstack/react-query';
+import { useCallback, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -15,18 +19,44 @@ import {
     type BridgeTarget,
     fetchLatest,
     fetchRecentAdditions,
+    requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { Badge } from '/@/shared/components/badge/badge';
+import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
-export const FreshDiscoveriesTab = ({ target }: { target: BridgeTarget }) => {
+/** "Common Poetry - BREATHE" by "Common Poetry" -> "BREATHE" (feed titles repeat the artist). */
+const cleanTrackTitle = (title: string, artist?: string): string => {
+    const a = (artist || '').trim();
+    const t = (title || '').trim();
+    if (a && t.toLowerCase().startsWith(a.toLowerCase())) {
+        const stripped = t
+            .replace(new RegExp(`^${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-–—]\\s*`), '')
+            .trim();
+
+        return stripped || t;
+    }
+
+    return t;
+};
+
+type RequestState = { label?: string; state: 'done' | 'error' | 'pending' };
+
+export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }) => {
     const navigate = useNavigate();
+    const [requests, setRequests] = useState<Record<string, RequestState>>({});
+    const requestBusy = useRef<Record<string, boolean>>({});
+    const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
+    const songBusy = useRef<Record<string, boolean>>({});
+
     const latestQuery = useQuery({
-        queryFn: ({ signal }) => fetchLatest(target, 18, { signal }),
-        queryKey: ['ndlb', 'latest', target.baseUrl],
+        enabled: !!target,
+        queryFn: ({ signal }) => fetchLatest(target as BridgeTarget, 18, { signal }),
+        queryKey: ['ndlb', 'latest', target?.baseUrl],
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
@@ -34,7 +64,74 @@ export const FreshDiscoveriesTab = ({ target }: { target: BridgeTarget }) => {
     const albums = latestQuery.data?.albums ?? [];
     const songs = latestQuery.data?.songs ?? [];
 
-    if (latestQuery.isLoading) {
+    const openArtistMbid = useCallback(
+        (mbid: string) => navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid })),
+        [navigate],
+    );
+
+    const openArtistName = useCallback(
+        (artist?: string) => {
+            const name = (artist || '').trim();
+            if (name) {
+                navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
+            }
+        },
+        [navigate],
+    );
+
+    const requestAlbum = useCallback(
+        async (mbid: string) => {
+            if (!target || !mbid || requestBusy.current[mbid]) {
+                return;
+            }
+            requestBusy.current[mbid] = true;
+            setRequests((prev) => ({ ...prev, [mbid]: { state: 'pending' } }));
+            try {
+                const res = await requestMissingAlbum(target as BridgeTarget, mbid);
+                setRequests((prev) => ({
+                    ...prev,
+                    [mbid]: {
+                        label: res?.alreadyOwned ? 'Already in library' : 'Requested in Lidarr',
+                        state: 'done',
+                    },
+                }));
+            } catch (err) {
+                setRequests((prev) => ({
+                    ...prev,
+                    [mbid]: {
+                        label: err instanceof Error ? err.message : 'Request failed',
+                        state: 'error',
+                    },
+                }));
+            } finally {
+                requestBusy.current[mbid] = false;
+            }
+        },
+        [target],
+    );
+
+    const fetchTrack = useCallback(
+        async (key: string, artist: string, title: string) => {
+            if (!target || songBusy.current[key]) {
+                return;
+            }
+            songBusy.current[key] = true;
+            try {
+                await fetchSingleTrack(
+                    target as BridgeTarget,
+                    artist,
+                    title,
+                    (next) => setSongStates((prev) => ({ ...prev, [key]: next })),
+                    () => true,
+                );
+            } finally {
+                songBusy.current[key] = false;
+            }
+        },
+        [target],
+    );
+
+    if (!target || latestQuery.isLoading) {
         return <Spinner container size={22} />;
     }
 
@@ -103,47 +200,93 @@ export const FreshDiscoveriesTab = ({ target }: { target: BridgeTarget }) => {
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>New albums</span>
-                        <span className={styles.source}>newest releases</span>
+                        <span className={styles.source}>
+                            newest releases · artist opens the artist · Request grabs it
+                        </span>
                     </div>
                     <div className={styles.grid}>
-                        {albums.map((al) => (
-                            <div className={styles.card} key={al.mbid}>
-                                <div className={styles.cardImageBox}>
-                                    {al.cover ? (
-                                        <img
-                                            alt={al.title}
-                                            className={styles.cardImage}
-                                            loading="lazy"
-                                            onError={(e) => {
-                                                (
-                                                    e.currentTarget as HTMLImageElement
-                                                ).style.display = 'none';
-                                            }}
-                                            src={al.cover}
-                                        />
-                                    ) : null}
+                        {albums.map((al) => {
+                            const req = requests[al.mbid];
+
+                            return (
+                                <div className={styles.card} key={al.mbid}>
+                                    <div className={styles.cardImageBox}>
+                                        {al.cover ? (
+                                            <img
+                                                alt={al.title}
+                                                className={styles.cardImage}
+                                                loading="lazy"
+                                                onError={(e) => {
+                                                    (
+                                                        e.currentTarget as HTMLImageElement
+                                                    ).style.display = 'none';
+                                                }}
+                                                src={al.cover}
+                                            />
+                                        ) : null}
+                                    </div>
+                                    <div className={styles.cardTop}>
+                                        <button
+                                            className={`${styles.cardName} ${styles.clickable}`}
+                                            onClick={() =>
+                                                navigate(
+                                                    generatePath(AppRoute.DISCOVER_ALBUM, {
+                                                        rgMbid: al.mbid,
+                                                    }),
+                                                )
+                                            }
+                                            title={`Open ${al.title}`}
+                                            type="button"
+                                        >
+                                            {al.title}
+                                        </button>
+                                    </div>
+                                    <div className={styles.comment}>
+                                        {al.artistMbid ? (
+                                            <button
+                                                className={`${styles.textLink} ${styles.metaLink}`}
+                                                onClick={() => openArtistMbid(al.artistMbid || '')}
+                                                title={`Open ${al.artist}: albums, top songs, remixes and DJ sets`}
+                                                type="button"
+                                            >
+                                                {al.artist}
+                                            </button>
+                                        ) : al.artist ? (
+                                            <button
+                                                className={`${styles.textLink} ${styles.metaLink}`}
+                                                onClick={() => openArtistName(al.artist)}
+                                                title={`Open ${al.artist}`}
+                                                type="button"
+                                            >
+                                                {al.artist}
+                                            </button>
+                                        ) : null}
+                                        {al.date ? ` · ${al.date}` : ''}
+                                    </div>
+                                    <div className={styles.cardActions}>
+                                        {req?.state === 'done' ? (
+                                            <Badge variant="default">{req.label}</Badge>
+                                        ) : (
+                                            <Button
+                                                disabled={req?.state === 'pending'}
+                                                onClick={() => requestAlbum(al.mbid)}
+                                                size="xs"
+                                                variant="subtle"
+                                            >
+                                                {req?.state === 'pending'
+                                                    ? 'Requesting…'
+                                                    : req?.state === 'error'
+                                                      ? 'Retry request'
+                                                      : 'Request'}
+                                            </Button>
+                                        )}
+                                        {req?.state === 'error' && req.label ? (
+                                            <span className={styles.requestError}>{req.label}</span>
+                                        ) : null}
+                                    </div>
                                 </div>
-                                <div className={styles.cardTop}>
-                                    <button
-                                        className={`${styles.cardName} ${styles.clickable}`}
-                                        onClick={() =>
-                                            navigate(
-                                                generatePath(AppRoute.DISCOVER_ALBUM, {
-                                                    rgMbid: al.mbid,
-                                                }),
-                                            )
-                                        }
-                                        title={`Open ${al.title}`}
-                                        type="button"
-                                    >
-                                        {al.title}
-                                    </button>
-                                </div>
-                                <div className={styles.comment}>
-                                    {[al.artist, al.date].filter(Boolean).join(' · ')}
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </section>
             ) : null}
@@ -152,24 +295,33 @@ export const FreshDiscoveriesTab = ({ target }: { target: BridgeTarget }) => {
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>New tracks</span>
-                        <span className={styles.source}>release feed</span>
+                        <span className={styles.source}>
+                            release feed · 30 s preview · Fetch for the ones you want
+                        </span>
                     </div>
-                    <div className={styles.songList}>
-                        {songs.map((song) => (
-                            <div
-                                className={styles.songRowStatic}
-                                key={`${song.artist || ''}|${song.title}`}
-                            >
-                                <div className={styles.songCols}>
-                                    <span className={styles.songName}>{song.title}</span>
-                                    <span className={styles.songMeta}>
-                                        {[song.artist, song.published?.slice(0, 10)]
-                                            .filter(Boolean)
-                                            .join(' · ')}
-                                    </span>
-                                </div>
-                            </div>
-                        ))}
+                    <div>
+                        {songs.map((song) => {
+                            const title = cleanTrackTitle(song.title, song.artist);
+                            const key = `${song.artist || ''}|${title}`;
+
+                            return (
+                                <TrackRow
+                                    key={key}
+                                    onFetch={() => fetchTrack(key, song.artist || '', title)}
+                                    onOpenArtist={openArtistName}
+                                    row={{
+                                        artist: song.artist,
+                                        cover: song.cover,
+                                        deezerId: song.deezerId,
+                                        durationMs: song.durationMs,
+                                        preview: song.preview,
+                                        title,
+                                    }}
+                                    state={songStates[key]}
+                                    target={target}
+                                />
+                            );
+                        })}
                     </div>
                 </section>
             ) : null}
@@ -186,19 +338,20 @@ export const RecentAddedTab = ({
     target,
 }: {
     serverId?: string;
-    target: BridgeTarget;
+    target?: BridgeTarget | null;
 }) => {
     const navigate = useNavigate();
     const recentQuery = useQuery({
-        queryFn: ({ signal }) => fetchRecentAdditions(target, 12, { signal }),
-        queryKey: ['ndlb', 'recent', target.baseUrl],
+        enabled: !!target,
+        queryFn: ({ signal }) => fetchRecentAdditions(target as BridgeTarget, 12, { signal }),
+        queryKey: ['ndlb', 'recent', target?.baseUrl],
         retry: 1,
         staleTime: 2 * 60 * 1000,
     });
     const albums = recentQuery.data?.albums ?? [];
     const tracks = recentQuery.data?.tracks ?? [];
 
-    if (recentQuery.isLoading) {
+    if (!target || recentQuery.isLoading) {
         return <Spinner container size={22} />;
     }
 
