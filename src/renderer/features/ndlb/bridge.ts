@@ -1746,8 +1746,12 @@ export interface ShowFollowItem {
         url?: string;
         views?: number | string;
     };
+    /** newest upload date across all search results, even when no episode number matched */
+    latestDate?: null | string;
+    latestTitle?: null | string;
     ownedMax?: null | number;
     query?: string;
+    user?: boolean;
 }
 
 export interface ShowsResponse {
@@ -2318,5 +2322,45 @@ export const updateMixFeeds = async (
         },
         opts?.signal,
         'mix feeds update timed out',
+    );
+};
+
+export interface FestivalLookupMatch {
+    city?: string;
+    country?: string;
+    start: string;
+    title?: string;
+    url?: string;
+    venue?: string;
+}
+
+/** GET /gigs/festival-lookup?names=a,b,c — dates for named festivals (gofestivals index, TM). */
+export const fetchFestivalLookup = async (
+    base: string,
+    names: string[],
+    opts?: { signal?: AbortSignal },
+): Promise<{ matches?: Record<string, FestivalLookupMatch>; missing?: string[] }> => {
+    const params = new URLSearchParams({ names: names.join(',') });
+
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${base}/gigs/festival-lookup?${params.toString()}`, {
+                signal,
+            });
+            const data = (await res.json().catch(() => null)) as null | {
+                error?: string;
+                matches?: Record<string, FestivalLookupMatch>;
+                missing?: string[];
+            };
+
+            if (!res.ok) {
+                throw new Error(data?.error || `gigs ${res.status}`);
+            }
+
+            return data ?? {};
+        },
+        opts?.signal,
+        GIGS_TIMEOUT_LABEL,
     );
 };

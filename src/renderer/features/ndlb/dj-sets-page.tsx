@@ -27,6 +27,7 @@ import {
     type DjSetRow,
     fetchAdjacentArtists,
     fetchDjSets,
+    fetchFestivalLookup,
     fetchGigs,
     fetchShows,
     fetchTracklist,
@@ -399,6 +400,19 @@ const DiscoverDjSetsPage = () => {
         staleTime: 30 * 60 * 1000,
     });
 
+    // Names the festival column shows (defaults + the user's own) — asked of the gigs lookup,
+    // which knows the big international festivals the local event sources do not carry.
+    const festLabels = Array.from(
+        new Set([...INCOMING.festivals.map((f) => f.label), ...myTags.festivals]),
+    );
+    const festLookupQuery = useQuery({
+        enabled: !!gigsBase && festLabels.length > 0,
+        queryFn: ({ signal }) => fetchFestivalLookup(gigsBase as string, festLabels, { signal }),
+        queryKey: ['ndlb', 'gigs-festival-lookup', gigsBase, festLabels.join(',')],
+        retry: 1,
+        staleTime: 60 * 60 * 1000,
+    });
+
     if (server?.type !== ServerType.NAVIDROME) {
         return (
             <div className={styles.page}>
@@ -547,20 +561,31 @@ const DiscoverDjSetsPage = () => {
         .filter(Boolean)
         .join(' ');
 
+    const fmtDay = (iso?: string): string => {
+        if (!iso) {
+            return '';
+        }
+        const d = new Date(iso);
+
+        return Number.isNaN(d.getTime())
+            ? ''
+            : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    };
+
     const festDate = (label: string): string => {
         const esc = label.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const re = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i');
         const ev = (festQuery.data?.events ?? [])
             .filter((e) => re.test(e.title || ''))
             .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')))[0];
-        if (!ev?.start) {
-            return '';
-        }
-        const d = new Date(ev.start);
 
-        return Number.isNaN(d.getTime())
-            ? ''
-            : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
+        if (ev?.start) {
+            return fmtDay(ev.start);
+        }
+
+        // the gigs festival lookup (gofestivals index, then Ticketmaster) knows the big festivals
+        // the local event sources never carry
+        return fmtDay(festLookupQuery.data?.matches?.[label]?.start);
     };
 
     const showRows = Array.from(
@@ -573,7 +598,8 @@ const DiscoverDjSetsPage = () => {
     ).map((label) => {
         const f = followItems.find((x) => x.label === label);
         const ep = f?.latest?.episode ? `#${f.latest.episode}` : '';
-        const date = f?.latest?.uploadDate ? String(f.latest.uploadDate).slice(0, 10) : '';
+        const rawDate = f?.latest?.uploadDate || f?.latestDate || '';
+        const date = rawDate ? String(rawDate).slice(0, 10) : '';
         const own = f?.ownedMax ? `have #${f.ownedMax}` : '';
 
         return { label, meta: [ep, date, own].filter(Boolean).join(' · ') };
