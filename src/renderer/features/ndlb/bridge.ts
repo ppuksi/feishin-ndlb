@@ -1509,6 +1509,8 @@ export interface DjSetRow {
     albumId: string;
     artist?: string;
     cover?: string;
+    /** when the album entered the library (ISO timestamp from Navidrome) */
+    created?: string;
     durationSec?: number;
     name: string;
     songCount?: number;

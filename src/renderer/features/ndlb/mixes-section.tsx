@@ -37,6 +37,8 @@ const MIX_JOB_MAX_MS = 20 * 60 * 1000;
 interface MixesSectionProps {
     /** artist/label tag passed to the download request (so the row lands under the right name) */
     artist?: string;
+    /** initial sort chip (defaults to 'top') */
+    defaultSort?: MixSort;
     /** extra context after the title (e.g. the chart genre) */
     note?: string;
     /** the search string sent to mixlane / Mixcloud */
@@ -48,13 +50,19 @@ type MixJobState = { message?: string; state: 'done' | 'error' | 'idle' | 'runni
 
 type MixSource = 'mixcloud' | 'soundcloud' | 'youtube';
 
-export const MixesSection = ({ artist, note, query, title = 'Full mixes' }: MixesSectionProps) => {
+export const MixesSection = ({
+    artist,
+    defaultSort = 'top',
+    note,
+    query,
+    title = 'Full mixes',
+}: MixesSectionProps) => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [mixSource, setMixSource] = useState<MixSource>('youtube');
-    const [mixSort, setMixSort] = useState<MixSort>('top');
+    const [mixSort, setMixSort] = useState<MixSort>(defaultSort);
     const [mixLimit, setMixLimit] = useState(MIX_PAGE);
     const [mixJobs, setMixJobs] = useState<Record<string, MixJobState>>({});
     const mixBusy = useRef<Record<string, boolean>>({});

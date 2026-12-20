@@ -444,7 +444,6 @@ button.albumCoverBox:not(:disabled) {
     opacity: 0.55;
 }
 
-
 /* --- Discover v5: charts, previews, remixes, mixes --- */
 .chip-active,
 .chipActive {
@@ -1006,7 +1005,6 @@ button.albumCoverBox:not(:disabled) {
     margin-bottom: var(--theme-spacing-xs);
 }
 
-
 .artist-lookup,
 .artistLookup {
     display: flex;
@@ -1050,4 +1048,80 @@ button.albumCoverBox:not(:disabled) {
 .lookupMeta {
     font-size: 0.72rem;
     opacity: 0.65;
+}
+
+/* --- DJ Sets page: stats line, hero "set of the day" --- */
+.djStats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin: 4px 0 2px;
+    font-size: 0.85rem;
+    opacity: 0.88;
+}
+
+.djStats b {
+    font-weight: 600;
+}
+
+.djHero {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 14px;
+    margin: 6px 0 4px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-surface);
+}
+
+.djHeroCover {
+    flex: 0 0 auto;
+    width: 128px;
+    height: 128px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.djHeroBody {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.djHeroKicker {
+    font-size: 0.7rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    opacity: 0.62;
+}
+
+.djHeroTitle {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 1.12rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.djHeroTitle:hover {
+    text-decoration: underline;
+}
+
+.djHeroMeta {
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+
+.djHeroActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
 }

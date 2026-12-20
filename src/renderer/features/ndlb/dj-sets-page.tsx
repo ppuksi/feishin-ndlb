@@ -1,21 +1,28 @@
 /**
- * DJ Sets page (/dj-sets).
+ * DJ Sets page (/dj-sets) — the library's mix shelf, made to feel like a shelf.
  *
- * Left-sidebar entry of its own: every DJ set the library holds, listed the way a library lists
- * anything (title click opens the Navidrome album, the golden button plays it). The library scan
- * is the bridge's `/dj-sets` (DB-cached 12 h, pending on the very first call).
- *
- * Below it, "Incoming": weekly radio shows and the big festivals whose sets are worth grabbing;
- * picking one runs the same full-mix search as the artist page (MixesSection) so a fresh set can
- * be downloaded into the library with one click.
+ * Layout (top to bottom):
+ *   1. collection stats + "Set of the day" (a stable pick per calendar day)
+ *   2. the library sets: search, category chips, sort chips, cover thumbnails, golden play
+ *   3. Collections: recurring series (ASOT Yearmix, Essential Mix) as year chips — a filled chip
+ *      opens the owned album, an empty one starts a search for the missing year
+ *   4. Incoming: weekly radio shows and big festivals (chips -> newest-first full-mix search)
+ *   5. Fresh sets: the newest uploaded full sets from the scene (mixlane, newest first)
+ *   6. free search box
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
-import { type BridgeTarget, fetchDjSets, loadBridgeTarget } from '/@/renderer/features/ndlb/bridge';
+import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import {
+    type BridgeTarget,
+    type DjSetRow,
+    fetchDjSets,
+    loadBridgeTarget,
+} from '/@/renderer/features/ndlb/bridge';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { formatDur } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
@@ -24,21 +31,100 @@ import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
-import { ServerType } from '/@/shared/types/domain-types';
+import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
 
-/** Weekly shows and big festivals worth an "incoming" search. */
-const INCOMING: Array<{ label: string; query: string }> = [
-    { label: 'A State of Trance', query: 'A State of Trance episode' },
-    { label: 'Group Therapy', query: 'Group Therapy Above & Beyond radio' },
-    { label: 'ASOT Yearmix', query: 'A State of Trance Yearmix' },
-    { label: 'Defqon.1', query: 'Defqon.1 live set' },
-    { label: 'Qlimax', query: 'Qlimax live set' },
-    { label: 'Dreamstate', query: 'Dreamstate live set' },
-    { label: 'Tomorrowland', query: 'Tomorrowland live set' },
-    { label: 'Ultra Miami', query: 'Ultra Miami live set' },
-    { label: 'EDC', query: 'EDC live set' },
-    { label: 'Creamfields', query: 'Creamfields live set' },
+type SortKey = 'added' | 'artist' | 'az' | 'long' | 'year';
+
+const SORTS: Array<[SortKey, string]> = [
+    ['added', 'Recently added'],
+    ['year', 'Year'],
+    ['long', 'Longest'],
+    ['artist', 'Artist'],
+    ['az', 'A–Z'],
 ];
+
+/** Category chips: the FIRST matching pattern owns a set, "All" shows everything. */
+const CATEGORIES: Array<{ key: string; label: string; test: RegExp }> = [
+    { key: 'essential', label: 'Essential Mix', test: /essential mix/i },
+    { key: 'yearmix', label: 'Year mixes', test: /year\s*mix/i },
+    { key: 'asot', label: 'A State of Trance', test: /state of trance/i },
+    {
+        key: 'festival',
+        label: 'Festivals / live',
+        test: /defqon|qlimax|tomorrowland|ultra|edc\b|creamfields|dreamstate|festival|live at|amf\b|(?:\bade\b)/i,
+    },
+    {
+        key: 'compilation',
+        label: 'Mix compilations',
+        test: /mixed by|\bmix\b|volume|\bvol\.?\b|compilation|classix|clubland/i,
+    },
+];
+
+/** Recurring series whose gaps are worth filling: owned years are chips, gaps a search. */
+const SERIES: Array<{
+    from: number;
+    key: string;
+    label: string;
+    query: (year: number) => string;
+    test: RegExp;
+    to: number;
+}> = [
+    {
+        from: 2004,
+        key: 'asot-yearmix',
+        label: 'ASOT Yearmix',
+        query: (year) => `A State of Trance Yearmix ${year}`,
+        test: /year\s*mix/i,
+        to: 2026,
+    },
+    {
+        from: 2004,
+        key: 'essential-mix',
+        label: 'Essential Mix',
+        query: (year) => `BBC Essential Mix ${year}`,
+        test: /essential mix/i,
+        to: 2026,
+    },
+];
+
+const INCOMING: {
+    festivals: Array<{ label: string; query: string }>;
+    shows: Array<{ label: string; query: string }>;
+} = {
+    festivals: [
+        { label: 'Defqon.1', query: 'Defqon.1 live set' },
+        { label: 'Qlimax', query: 'Qlimax live set' },
+        { label: 'Dreamstate', query: 'Dreamstate live set' },
+        { label: 'Tomorrowland', query: 'Tomorrowland live set' },
+        { label: 'Ultra Miami', query: 'Ultra Miami live set' },
+        { label: 'EDC', query: 'EDC live set' },
+        { label: 'Creamfields', query: 'Creamfields live set' },
+    ],
+    shows: [
+        { label: 'A State of Trance', query: 'A State of Trance episode' },
+        { label: 'Group Therapy', query: 'Group Therapy Above & Beyond radio' },
+        { label: 'ASOT Yearmix', query: 'A State of Trance Yearmix' },
+        { label: 'Essential Mix', query: 'BBC Essential Mix' },
+    ],
+};
+
+const textOf = (m: DjSetRow): string => `${m.name || ''} ${m.artist || ''}`;
+
+const yearOf = (m: DjSetRow): number => {
+    const explicit = Number(m.year);
+    if (Number.isFinite(explicit) && explicit > 1900) {
+        return explicit;
+    }
+    const hit = /(19|20)\d{2}/.exec(textOf(m));
+
+    return hit ? Number(hit[0]) : 0;
+};
+
+const dateOf = (created?: string): string => (created ? created.slice(0, 10) : '');
+
+/** Underscore scene names read badly in a shelf: "A_State_of_Trance_Year_Mix_2009" -> spaces. */
+const prettyName = (name?: string): string =>
+    (name || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
 
 const DiscoverDjSetsPage = () => {
     const navigate = useNavigate();
@@ -47,8 +133,13 @@ const DiscoverDjSetsPage = () => {
     const serverId = server?.id;
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
-    const [incoming, setIncoming] = useState<string>('');
     const [term, setTerm] = useState('');
+    const [category, setCategory] = useState('all');
+    const [sort, setSort] = useState<SortKey>('added');
+    const [showAll, setShowAll] = useState(false);
+    const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
+    const [incoming, setIncoming] = useState('');
+    const [searchTerm, setSearchTerm] = useState('');
 
     useEffect(() => {
         let cancelled = false;
@@ -68,11 +159,94 @@ const DiscoverDjSetsPage = () => {
         enabled: !!target && server?.type === ServerType.NAVIDROME,
         queryFn: ({ signal }) => fetchDjSets(target as BridgeTarget, 400, { signal }),
         queryKey: ['ndlb', 'dj-sets', target?.baseUrl],
-        // first scan of the library runs in the bridge worker; poll until it lands
+        // the very first library scan runs in the bridge worker; poll until it lands
         refetchInterval: (query) => (query.state.data?.pending ? 5000 : false),
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
+
+    const sets = useMemo(() => setsQuery.data?.items ?? [], [setsQuery.data]);
+
+    const stats = useMemo(() => {
+        const hours = sets.reduce((sum, m) => sum + (m.durationSec || 0), 0) / 3600;
+        const artists = new Set(sets.map((m) => (m.artist || '').trim()).filter(Boolean));
+        const added = sets
+            .map((m) => dateOf(m.created))
+            .filter(Boolean)
+            .sort()
+            .pop();
+
+        return {
+            added,
+            artists: artists.size,
+            hours,
+            latestYear: Math.max(0, ...sets.map(yearOf)),
+        };
+    }, [sets]);
+
+    // "Set of the day": a stable pick per calendar day so the shelf opens on something new.
+    // Named sets only (radio shows, yearmixes, live sets) — a "Various Artists" comp is not a hero.
+    const pickOfDay = useMemo(() => {
+        if (sets.length === 0) {
+            return null;
+        }
+        const pool = sets.filter((m) => {
+            const cat = CATEGORIES.find((c) => c.test.test(textOf(m)))?.key;
+
+            return cat !== 'compilation' && !/various/i.test(m.artist || '');
+        });
+        const from = pool.length > 0 ? pool : sets;
+        const day = new Date().toISOString().slice(0, 10);
+        let hash = 0;
+        for (let i = 0; i < day.length; i += 1) {
+            hash = (hash * 31 + day.charCodeAt(i)) % 100003;
+        }
+
+        return from[hash % from.length];
+    }, [sets]);
+
+    const visible = useMemo(() => {
+        const needle = term.trim().toLowerCase();
+        let out = sets.filter((m) => {
+            if (needle && !textOf(m).toLowerCase().includes(needle)) {
+                return false;
+            }
+            if (category === 'all') {
+                return true;
+            }
+            const cat = CATEGORIES.find((c) => c.test.test(textOf(m)));
+
+            return cat?.key === category;
+        });
+        out = [...out].sort((a, b) => {
+            switch (sort) {
+                case 'added':
+                    return dateOf(b.created).localeCompare(dateOf(a.created));
+                case 'artist':
+                    return (a.artist || '').localeCompare(b.artist || '');
+                case 'long':
+                    return (b.durationSec || 0) - (a.durationSec || 0);
+                case 'year':
+                    return yearOf(b) - yearOf(a);
+                default:
+                    return (a.name || '').localeCompare(b.name || '');
+            }
+        });
+
+        return out;
+    }, [category, sets, sort, term]);
+
+    const shown = showAll ? visible : visible.slice(0, 12);
+
+    const coverOf = (albumId?: string): string | undefined =>
+        albumId
+            ? getItemImageUrl({
+                  id: albumId,
+                  itemType: LibraryItem.ALBUM,
+                  serverId,
+                  type: 'table',
+              })
+            : undefined;
 
     if (server?.type !== ServerType.NAVIDROME) {
         return (
@@ -100,10 +274,15 @@ const DiscoverDjSetsPage = () => {
         );
     }
 
-    const sets = setsQuery.data?.items ?? [];
     const year = new Date().getFullYear();
-    const activeIncoming = INCOMING.find((i) => i.label === incoming);
-    const searchQuery = term.trim().length >= 2 ? `${term.trim()} dj set ${year}` : '';
+    const scanPending = setsQuery.isLoading || setsQuery.data?.pending;
+    const activeIncoming = [...INCOMING.shows, ...INCOMING.festivals].find(
+        (i) => i.label === incoming,
+    );
+    const freeQuery = searchTerm.trim().length >= 2 ? `${searchTerm.trim()} dj set ${year}` : '';
+
+    const openAlbum = (albumId: string) =>
+        navigate(generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId }));
 
     return (
         <div className={styles.page}>
@@ -116,14 +295,93 @@ const DiscoverDjSetsPage = () => {
                 </div>
             </div>
 
+            {sets.length > 0 ? (
+                <div className={styles.djStats}>
+                    <span>
+                        <b>{sets.length}</b> sets
+                    </span>
+                    <span>
+                        <b>{stats.hours.toFixed(1)}</b> hours of music
+                    </span>
+                    <span>
+                        <b>{stats.artists}</b> artists
+                    </span>
+                    <span>
+                        newest year <b>{stats.latestYear || '–'}</b>
+                    </span>
+                    {stats.added ? (
+                        <span>
+                            last added <b>{stats.added}</b>
+                        </span>
+                    ) : null}
+                </div>
+            ) : null}
+
+            {pickOfDay ? (
+                <div className={styles.djHero}>
+                    <img
+                        alt={pickOfDay.name}
+                        className={styles.djHeroCover}
+                        onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                        src={coverOf(pickOfDay.albumId)}
+                    />
+                    <div className={styles.djHeroBody}>
+                        <span className={styles.djHeroKicker}>Set of the day</span>
+                        <button
+                            className={`${styles.djHeroTitle} ${styles.textLink}`}
+                            onClick={() => openAlbum(pickOfDay.albumId)}
+                            title={`Open ${pickOfDay.name}`}
+                            type="button"
+                        >
+                            {prettyName(pickOfDay.name)}
+                        </button>
+                        <span className={styles.djHeroMeta}>
+                            {[
+                                pickOfDay.artist,
+                                pickOfDay.year,
+                                formatDur(pickOfDay.durationSec),
+                                `${pickOfDay.songCount ?? 0} track${
+                                    (pickOfDay.songCount ?? 0) === 1 ? '' : 's'
+                                }`,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </span>
+                        <div className={styles.djHeroActions}>
+                            <LibraryAlbumPlayButton
+                                albumId={pickOfDay.albumId}
+                                serverId={serverId}
+                                title={pickOfDay.name}
+                            />
+                            {pickOfDay.artist ? (
+                                <Button
+                                    onClick={() => {
+                                        setTerm((pickOfDay.artist || '').trim());
+                                        setShowAll(true);
+                                        setCategory('all');
+                                    }}
+                                    size="xs"
+                                    variant="subtle"
+                                >
+                                    More from {pickOfDay.artist}
+                                </Button>
+                            ) : null}
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
             <section className={styles.section}>
                 <div className={styles.sectionTitle}>
                     <span>In your library</span>
                     <span className={styles.source}>
-                        library albums · click to open · golden play
+                        {visible.length} of {sets.length} · click to open · golden play
                     </span>
                 </div>
-                {setsQuery.isLoading || setsQuery.data?.pending ? (
+
+                {scanPending ? (
                     <div className={styles.info}>
                         <Spinner container size={22} /> The bridge is scanning the library for DJ
                         sets…
@@ -136,48 +394,195 @@ const DiscoverDjSetsPage = () => {
                 ) : sets.length === 0 ? (
                     <div className={styles.empty}>No DJ sets found in your library.</div>
                 ) : (
-                    <div className={styles.mixList}>
-                        {sets.map((m) => (
-                            <div className={styles.mixRow} key={m.albumId || m.name}>
-                                <div className={styles.mixRowCols}>
+                    <>
+                        <div className={styles.chipRow}>
+                            <button
+                                className={category === 'all' ? styles.chipActive : styles.chip}
+                                onClick={() => setCategory('all')}
+                                type="button"
+                            >
+                                All ({sets.length})
+                            </button>
+                            {CATEGORIES.map((c) => {
+                                const count = sets.filter(
+                                    (m) =>
+                                        c.test.test(textOf(m)) &&
+                                        CATEGORIES.find((k) => k.test.test(textOf(m)))?.key ===
+                                            c.key,
+                                ).length;
+                                if (count === 0) {
+                                    return null;
+                                }
+
+                                return (
                                     <button
-                                        className={`${styles.mixRowTitle} ${styles.textLink}`}
-                                        onClick={() =>
-                                            navigate(
-                                                generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                                    albumId: m.albumId,
-                                                }),
-                                            )
+                                        className={
+                                            category === c.key ? styles.chipActive : styles.chip
                                         }
-                                        title={`Open ${m.name}`}
+                                        key={c.key}
+                                        onClick={() => setCategory(c.key)}
                                         type="button"
                                     >
-                                        {m.name}
+                                        {c.label} ({count})
                                     </button>
-                                    <span className={styles.mixRowMeta}>
-                                        {[
-                                            m.artist,
-                                            m.year,
-                                            formatDur(m.durationSec),
-                                            `${m.songCount ?? 0} track${
-                                                (m.songCount ?? 0) === 1 ? '' : 's'
-                                            }`,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(' · ')}
-                                    </span>
-                                </div>
-                                <span className={styles.mixRowSlot}>
-                                    <LibraryAlbumPlayButton
-                                        albumId={m.albumId}
-                                        serverId={serverId}
-                                        title={m.name}
-                                    />
-                                </span>
+                                );
+                            })}
+                        </div>
+                        <div className={styles.chipRow}>
+                            {SORTS.map(([key, label]) => (
+                                <button
+                                    className={sort === key ? styles.chipActive : styles.chip}
+                                    key={key}
+                                    onClick={() => setSort(key)}
+                                    type="button"
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                            <TextInput
+                                miw={240}
+                                onChange={(e) => {
+                                    setTerm(e.currentTarget.value);
+                                    setShowAll(true);
+                                }}
+                                placeholder="Filter sets (artist, show, year)…"
+                                size="sm"
+                                value={term}
+                            />
+                        </div>
+
+                        {shown.length === 0 ? (
+                            <div className={styles.empty}>Nothing matches that filter.</div>
+                        ) : (
+                            <div className={styles.mixList}>
+                                {shown.map((m) => (
+                                    <div className={styles.mixRow} key={m.albumId || m.name}>
+                                        <img
+                                            alt=""
+                                            className={styles.mixRowThumb}
+                                            loading="lazy"
+                                            onError={(e) => {
+                                                (
+                                                    e.currentTarget as HTMLImageElement
+                                                ).style.display = 'none';
+                                            }}
+                                            src={coverOf(m.albumId)}
+                                        />
+                                        <div className={styles.mixRowCols}>
+                                            <button
+                                                className={`${styles.mixRowTitle} ${styles.textLink}`}
+                                                onClick={() => openAlbum(m.albumId)}
+                                                title={`Open ${m.name}`}
+                                                type="button"
+                                            >
+                                                {prettyName(m.name)}
+                                            </button>
+                                            <span className={styles.mixRowMeta}>
+                                                {[
+                                                    m.artist,
+                                                    m.year,
+                                                    formatDur(m.durationSec),
+                                                    `${m.songCount ?? 0} track${
+                                                        (m.songCount ?? 0) === 1 ? '' : 's'
+                                                    }`,
+                                                    m.created ? `added ${dateOf(m.created)}` : '',
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </span>
+                                        </div>
+                                        <span className={styles.mixRowSlot}>
+                                            <LibraryAlbumPlayButton
+                                                albumId={m.albumId}
+                                                serverId={serverId}
+                                                title={m.name}
+                                            />
+                                        </span>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
-                    </div>
+                        )}
+
+                        {visible.length > 12 && !showAll ? (
+                            <div>
+                                <Button onClick={() => setShowAll(true)} size="xs" variant="subtle">
+                                    Show all {visible.length}
+                                </Button>
+                            </div>
+                        ) : null}
+                    </>
                 )}
+            </section>
+
+            <section className={styles.section}>
+                <div className={styles.sectionTitle}>
+                    <span>Collections</span>
+                    <span className={styles.source}>
+                        filled = in your library · empty = search for it
+                    </span>
+                </div>
+                {SERIES.map((series) => {
+                    const owned = new Map<number, DjSetRow>();
+                    sets.filter((m) => series.test.test(textOf(m))).forEach((m) => {
+                        const y = yearOf(m);
+                        if (y >= series.from && y <= series.to && !owned.has(y)) {
+                            owned.set(y, m);
+                        }
+                    });
+                    const years: number[] = [];
+                    for (let y = series.from; y <= series.to; y += 1) {
+                        years.push(y);
+                    }
+
+                    return (
+                        <div key={series.key}>
+                            <div className={styles.info}>
+                                {series.label} · {owned.size} of {years.length} in your library
+                            </div>
+                            <div className={styles.chipRow}>
+                                {years.map((y) => {
+                                    const hit = owned.get(y);
+
+                                    return hit ? (
+                                        <button
+                                            className={styles.chipActive}
+                                            key={y}
+                                            onClick={() => openAlbum(hit.albumId)}
+                                            title={`Open ${prettyName(hit.name)}`}
+                                            type="button"
+                                        >
+                                            {y}
+                                        </button>
+                                    ) : (
+                                        <button
+                                            className={styles.chip}
+                                            key={y}
+                                            onClick={() => {
+                                                setGapQuery({
+                                                    label: `${series.label} ${y}`,
+                                                    query: series.query(y),
+                                                });
+                                                setIncoming('');
+                                            }}
+                                            title={`Search for ${series.query(y)}`}
+                                            type="button"
+                                        >
+                                            {y}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    );
+                })}
+                {gapQuery ? (
+                    <MixesSection
+                        defaultSort="newest"
+                        note="missing from your collection"
+                        query={gapQuery.query}
+                        title={gapQuery.label}
+                    />
+                ) : null}
             </section>
 
             <section className={styles.section}>
@@ -187,12 +592,32 @@ const DiscoverDjSetsPage = () => {
                         weekly shows and festival sets worth grabbing · pick one
                     </span>
                 </div>
+                <div className={styles.info}>Weekly shows</div>
                 <div className={styles.chipRow}>
-                    {INCOMING.map((item) => (
+                    {INCOMING.shows.map((item) => (
                         <button
                             className={incoming === item.label ? styles.chipActive : styles.chip}
                             key={item.label}
-                            onClick={() => setIncoming(incoming === item.label ? '' : item.label)}
+                            onClick={() => {
+                                setIncoming(incoming === item.label ? '' : item.label);
+                                setGapQuery(null);
+                            }}
+                            type="button"
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+                <div className={styles.info}>Festivals</div>
+                <div className={styles.chipRow}>
+                    {INCOMING.festivals.map((item) => (
+                        <button
+                            className={incoming === item.label ? styles.chipActive : styles.chip}
+                            key={item.label}
+                            onClick={() => {
+                                setIncoming(incoming === item.label ? '' : item.label);
+                                setGapQuery(null);
+                            }}
                             type="button"
                         >
                             {item.label}
@@ -201,11 +626,25 @@ const DiscoverDjSetsPage = () => {
                 </div>
                 {activeIncoming ? (
                     <MixesSection
+                        defaultSort="newest"
                         note={activeIncoming.label}
                         query={`${activeIncoming.query} ${year}`}
                         title={activeIncoming.label}
                     />
                 ) : null}
+            </section>
+
+            <section className={styles.section}>
+                <div className={styles.sectionTitle}>
+                    <span>Fresh sets</span>
+                    <span className={styles.source}>newest full sets uploaded this year</span>
+                </div>
+                <MixesSection
+                    defaultSort="newest"
+                    note="newest uploads"
+                    query={`full dj set ${year}`}
+                    title="Fresh sets"
+                />
             </section>
 
             <section className={styles.section}>
@@ -216,18 +655,18 @@ const DiscoverDjSetsPage = () => {
                 <div className={styles.artistLookup}>
                     <TextInput
                         miw={320}
-                        onChange={(e) => setTerm(e.currentTarget.value)}
+                        onChange={(e) => setSearchTerm(e.currentTarget.value)}
                         placeholder="Artist, festival or show name…"
                         size="sm"
-                        value={term}
+                        value={searchTerm}
                     />
-                    {term ? (
-                        <Button onClick={() => setTerm('')} size="xs" variant="subtle">
+                    {searchTerm ? (
+                        <Button onClick={() => setSearchTerm('')} size="xs" variant="subtle">
                             Clear
                         </Button>
                     ) : null}
                 </div>
-                {searchQuery ? <MixesSection query={searchQuery} title="Search results" /> : null}
+                {freeQuery ? <MixesSection query={freeQuery} title="Search results" /> : null}
             </section>
         </div>
     );
