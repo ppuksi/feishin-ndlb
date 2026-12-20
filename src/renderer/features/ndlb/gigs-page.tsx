@@ -15,6 +15,8 @@ import { useNavigate, useSearchParams } from 'react-router';
 import styles from './discover.module.css';
 
 import {
+    addGigLocation,
+    deleteGigLocation,
     fetchGigEvent,
     fetchGigLocations,
     fetchGigs,
@@ -28,8 +30,12 @@ import {
 import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
+import { Button } from '/@/shared/components/button/button';
+import { Group } from '/@/shared/components/group/group';
+import { Modal } from '/@/shared/components/modal/modal';
 import { Select } from '/@/shared/components/select/select';
 import { Spinner } from '/@/shared/components/spinner/spinner';
+import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 
 type SortKey = 'date' | 'distance' | 'match';
@@ -158,6 +164,11 @@ const DiscoverGigsPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const [base, setBase] = useState<string | undefined>(undefined);
     const [origin, setOrigin] = useState<GigLocation | null>(() => readOrigin());
+    const [locModal, setLocModal] = useState(false);
+    const [locLabel, setLocLabel] = useState('');
+    const [locLat, setLocLat] = useState('');
+    const [locLon, setLocLon] = useState('');
+    const [locBusy, setLocBusy] = useState(false);
     // The open event lives in the URL (`?event=<id>`), so the browser Back button closes the
     // detail instead of leaving the page (it was component state before 2026-12-20).
     const detailId = searchParams.get('event');
@@ -330,6 +341,41 @@ const DiscoverGigsPage = () => {
 
         return out;
     }, [locationsQuery.data]);
+
+    const saveLoc = () => {
+        const label = locLabel.trim();
+        const lat = Number(locLat.replace(',', '.'));
+        const lon = Number(locLon.replace(',', '.'));
+
+        if (!base || !label || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+            return;
+        }
+        setLocBusy(true);
+        void addGigLocation(base, { label, lat, lon })
+            .then(() => {
+                setLocLabel('');
+                setLocLat('');
+                setLocLon('');
+                setLocModal(false);
+
+                return locationsQuery.refetch();
+            })
+            .catch(() => {
+                /* the modal stays open on a refused save */
+            })
+            .finally(() => setLocBusy(false));
+    };
+
+    const dropLoc = (id?: number) => {
+        if (!base || !id) {
+            return;
+        }
+        void deleteGigLocation(base, id)
+            .then(() => locationsQuery.refetch())
+            .catch(() => {
+                /* ignore */
+            });
+    };
 
     const data = gigsQuery.data?.pages?.[0];
     const events = useMemo(
@@ -864,8 +910,81 @@ const DiscoverGigsPage = () => {
                         value={origin ? originValue(origin) : 'home'}
                         width={190}
                     />
+                    <button
+                        className={styles.addBtn}
+                        onClick={() => setLocModal(true)}
+                        title="Add or remove saved locations"
+                        type="button"
+                    >
+                        +
+                    </button>
                 </div>
             </div>
+
+            {locModal ? (
+                <Modal
+                    handlers={{
+                        close: () => setLocModal(false),
+                        open: () => {},
+                        toggle: () => {},
+                    }}
+                    opened
+                    size="md"
+                    title="Search locations"
+                >
+                    <Stack gap="xs">
+                        <TextInput
+                            label="Label"
+                            onChange={(e) => setLocLabel(e.currentTarget.value)}
+                            placeholder="Helsinki"
+                            size="xs"
+                            value={locLabel}
+                        />
+                        <TextInput
+                            label="Latitude"
+                            onChange={(e) => setLocLat(e.currentTarget.value)}
+                            placeholder="60.1699"
+                            size="xs"
+                            value={locLat}
+                        />
+                        <TextInput
+                            label="Longitude"
+                            onChange={(e) => setLocLon(e.currentTarget.value)}
+                            placeholder="24.9384"
+                            size="xs"
+                            value={locLon}
+                        />
+                        <Group gap="xs">
+                            <Button
+                                disabled={locBusy || !locLabel.trim() || !locLat || !locLon}
+                                onClick={saveLoc}
+                                size="xs"
+                                variant="filled"
+                            >
+                                Save
+                            </Button>
+                            <Button onClick={() => setLocModal(false)} size="xs" variant="subtle">
+                                Cancel
+                            </Button>
+                        </Group>
+                        <div>
+                            {(locationsQuery.data?.locations ?? []).map((l) => (
+                                <div className={styles.upcomingRow} key={l.id ?? l.label}>
+                                    <span className={styles.upcomingName}>{l.label}</span>
+                                    <button
+                                        className={styles.tagStar}
+                                        onClick={() => dropLoc(l.id)}
+                                        title="Remove this location"
+                                        type="button"
+                                    >
+                                        ×
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </Stack>
+                </Modal>
+            ) : null}
 
             {gigsQuery.isError ? (
                 <div className={styles.info}>

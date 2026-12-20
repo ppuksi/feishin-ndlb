@@ -18,6 +18,11 @@ import styles from './discover.module.css';
 
 import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import {
+    readAutoFetch,
+    readAutoFetchDone,
+    writeAutoFetchDone,
+} from '/@/renderer/features/ndlb/autofetch';
+import {
     type BridgeTarget,
     type DjSetRow,
     fetchAdjacentArtists,
@@ -28,6 +33,7 @@ import {
     followShow,
     loadBridgeTarget,
     loadGigsBase,
+    requestMixDownload,
 } from '/@/renderer/features/ndlb/bridge';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { formatDur, splitColumns } from '/@/renderer/features/ndlb/mix-utils';
@@ -251,6 +257,32 @@ const DiscoverDjSetsPage = () => {
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
+
+    // Auto-fetch: a followed show whose latest episode is new gets handed to the bridge once.
+    const autoDone = useRef<Set<string>>(new Set(readAutoFetchDone()));
+
+    useEffect(() => {
+        if (!target || !readAutoFetch()) {
+            return;
+        }
+        (showsQuery.data?.items ?? []).forEach((item) => {
+            const latest = item.latest;
+
+            if (!latest?.id || !followed.includes(item.label)) {
+                return;
+            }
+            if (autoDone.current.has(latest.id)) {
+                return;
+            }
+            autoDone.current.add(latest.id);
+            writeAutoFetchDone(Array.from(autoDone.current));
+            void requestMixDownload(target, latest.id, { artist: item.label })
+                .then(() => void setsQuery.refetch())
+                .catch(() => {
+                    /* a failed auto-fetch is silent: the Fetch button is still there */
+                });
+        });
+    }, [followed, setsQuery, showsQuery.data, target]);
 
     const adjQuery = useQuery({
         enabled: !!target && server?.type === ServerType.NAVIDROME,

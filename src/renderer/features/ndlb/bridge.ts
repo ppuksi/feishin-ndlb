@@ -2165,3 +2165,63 @@ export const followShow = async (
 
     return data ?? {};
 };
+
+/** POST /gigs/locations {label,lat,lon} — save a search origin; answers the refreshed list. */
+export const addGigLocation = async (
+    base: string,
+    loc: { label: string; lat: number; lon: number },
+    opts?: { signal?: AbortSignal },
+): Promise<{ locations?: GigLocation[] }> => {
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${base}/gigs/locations`, {
+                body: JSON.stringify(loc),
+                headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                signal,
+            });
+            const data = (await res.json().catch(() => null)) as null | {
+                error?: string;
+                locations?: GigLocation[];
+            };
+
+            if (!res.ok) {
+                throw new Error(data?.error || `gigs ${res.status}`);
+            }
+
+            return { locations: data?.locations ?? [] };
+        },
+        opts?.signal,
+        GIGS_TIMEOUT_LABEL,
+    );
+};
+
+/** DELETE /gigs/locations?id= — drop a saved origin. */
+export const deleteGigLocation = async (
+    base: string,
+    id: number,
+    opts?: { signal?: AbortSignal },
+): Promise<{ locations?: GigLocation[] }> => {
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${base}/gigs/locations?id=${encodeURIComponent(id)}`, {
+                method: 'DELETE',
+                signal,
+            });
+            const data = (await res.json().catch(() => null)) as null | {
+                error?: string;
+                locations?: GigLocation[];
+            };
+
+            if (!res.ok) {
+                throw new Error(data?.error || `gigs ${res.status}`);
+            }
+
+            return { locations: data?.locations ?? [] };
+        },
+        opts?.signal,
+        GIGS_TIMEOUT_LABEL,
+    );
+};

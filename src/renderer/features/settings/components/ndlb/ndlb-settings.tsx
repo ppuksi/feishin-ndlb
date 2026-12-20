@@ -1,6 +1,7 @@
 import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
+import { readAutoFetch, writeAutoFetch } from '/@/renderer/features/ndlb/autofetch';
 import { deriveBridgeUrl } from '/@/renderer/features/ndlb/bridge';
 import {
     MIX_ENGINES,
@@ -195,6 +196,7 @@ export const NdlbSettings = memo(() => {
 
     const [tags, setTags] = useState<TagLists>(() => readTagLists());
     const [bag, setBag] = useState<MixedBag>(() => readMixedBag());
+    const [autoFetch, setAutoFetch] = useState(() => readAutoFetch());
 
     const setBagValue = (next: MixedBag) => {
         setBag(next);
@@ -355,6 +357,22 @@ export const NdlbSettings = memo(() => {
             description:
                 'Engines the "Mixed bag" mix source asks; the bridge fuses their top N by reciprocal rank fusion.',
             title: 'Mixed bag engines',
+        },
+        {
+            control: (
+                <Switch
+                    checked={autoFetch}
+                    onChange={(ev) => {
+                        const on = ev.currentTarget.checked;
+
+                        setAutoFetch(on);
+                        writeAutoFetch(on);
+                    }}
+                />
+            ),
+            description:
+                'When a followed weekly show reports a new episode, hand it to the bridge mix download once.',
+            title: 'Auto-fetch followed shows',
         },
         {
             control: <TagListsEditor lists={tags} onAdd={tagAdd} onRemove={tagRemove} />,
