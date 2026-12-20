@@ -146,7 +146,7 @@ const DiscoverGigsPage = () => {
         const today = new Date();
         const q: GigsQuery = {
             from: isoDate(today),
-            limit: 150,
+            limit: 200,
             sort,
             to: isoDate(new Date(today.getTime() + days * 86400000)),
         };
@@ -724,7 +724,7 @@ const DiscoverGigsPage = () => {
 
                     <div className={styles.gigSection}>
                         <div className={styles.sectionTitle}>
-                            Club nights &amp; concerts — the list ({stats.total})
+                            Club nights &amp; concerts — the list ({events.length} of {stats.total})
                         </div>
                         {events.map((e) => row(e, e.id))}
                     </div>
