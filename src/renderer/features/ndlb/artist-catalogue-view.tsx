@@ -424,17 +424,25 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
             songCount?: number;
             year?: number | string;
         }[];
+        // No MusicBrainz match: the bridge fills the catalogue from Deezer and the bio from
+        // Wikipedia, so this page still shows the artist's releases instead of a dead end.
+        const fallbackBio = (artist?.bio || '').trim();
+        const fallbackRows = [...(data?.discography ?? []), ...(data?.singles ?? [])];
+        const fallbackSource = data?.discographySource === 'deezer' ? 'via Deezer + Wikipedia' : '';
 
         return (
             <div className={styles.page}>
                 <div className={styles.title}>{libraryName}</div>
                 <div className={styles.info}>
-                    Not in the catalogue yet: no MusicBrainz match for this library credit.
+                    MusicBrainz has no artist match for this library credit
+                    {fallbackRows.length > 0 || fallbackBio
+                        ? ' - the releases and bio below come from Deezer and Wikipedia.'
+                        : ' and Deezer lists no releases for it either.'}
                     {creditAlbums.length > 0
                         ? ` The library holds ${creditAlbums.length} release${
                               creditAlbums.length === 1 ? '' : 's'
                           } under this name.`
-                        : ' The library holds no releases under this name either.'}
+                        : ''}
                 </div>
                 <div className={styles.detailActions}>
                     <Button
@@ -445,6 +453,42 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                         Search Discover
                     </Button>
                 </div>
+                {fallbackBio ? <p className={styles.bio}>{fallbackBio}</p> : null}
+                {fallbackRows.length > 0 ? (
+                    <section className={styles.section}>
+                        <div className={styles.sectionTitle}>
+                            <span>Catalogue</span>
+                            <span className={styles.source}>
+                                {fallbackSource ||
+                                    `${fallbackRows.length} release${
+                                        fallbackRows.length === 1 ? '' : 's'
+                                    }`}
+                            </span>
+                        </div>
+                        <div className={styles.mixList}>
+                            {fallbackRows.map((album) => (
+                                <div
+                                    className={`${styles.mixRow} ${styles.plainRow}`}
+                                    key={`${album.title}-${album.year ?? ''}-${album.type ?? ''}`}
+                                >
+                                    <span className={styles.mixRowCols}>
+                                        <span className={styles.mixRowTitle}>{album.title}</span>
+                                        <span className={styles.mixRowMeta}>
+                                            {[
+                                                album.year,
+                                                album.type && album.type !== 'album'
+                                                    ? album.type
+                                                    : 'album',
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                ) : null}
                 {creditAlbums.length > 0 ? (
                     <section className={styles.section}>
                         <div className={styles.sectionTitle}>

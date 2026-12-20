@@ -141,6 +141,9 @@ const PREVIEW_TIMEOUT_MS = 10000;
 
 /** /request and /tracklist both wait on a lane: long enough for a queue, short enough to fail. */
 const LANE_READ_TIMEOUT_MS = 30000;
+// A tracklist lookup can be a phone fetch (~15 s) + OpenAny (~25 s) + Deezer line enrichment
+// (~8 s) on its first cold call; 30 s turned that into "bridge request timed out".
+const TRACKLIST_TIMEOUT_MS = 120000;
 
 const MISSING_CACHE_TTL_MS = 300000; // 5 min: the bridge caches /missing for 10 min anyway
 
@@ -1851,7 +1854,7 @@ export const fetchTracklist = async (
     // The bridge may have to read a YouTube page for this one (yt-dlp): a timeout turns a hung
     // lookup into a visible "Tracklist lookup failed" instead of a permanent spinner.
     return withBridgeTimeout(
-        opts.timeoutMs ?? LANE_READ_TIMEOUT_MS,
+        opts.timeoutMs ?? TRACKLIST_TIMEOUT_MS,
         async (signal) => {
             const res = await fetch(`${target.baseUrl}/tracklist?${params.toString()}`, {
                 headers: authHeaders(target),
