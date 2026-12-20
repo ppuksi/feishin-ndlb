@@ -27,6 +27,7 @@ import {
     type GigsResponse,
     loadGigsBase,
 } from '/@/renderer/features/ndlb/bridge';
+import { readGigsView, writeGigsView } from '/@/renderer/features/ndlb/gigs-view';
 import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -194,7 +195,15 @@ const DiscoverGigsPage = () => {
         'travel') as WhereKey;
     const sort = (SORTS.find(([k]) => k === searchParams.get('sort'))?.[0] || 'date') as SortKey;
     const matchOnly = searchParams.get('match') === '1';
-    const view = (searchParams.get('view') === 'cal' ? 'cal' : 'list') as ViewKey;
+    // URL wins when it carries ?view= (a shared link, Back from a detail); otherwise the
+    // view saved in Settings -> ndlb. The View dropdown below writes that preference.
+    const view = (
+        searchParams.get('view')
+            ? searchParams.get('view') === 'cal'
+                ? 'cal'
+                : 'list'
+            : readGigsView()
+    ) as ViewKey;
     const monthParam = searchParams.get('month');
     // The calendar browses one month at a time: ?month=YYYY-MM (defaults to the current month).
     const monthStart = useMemo(() => {
@@ -1068,9 +1077,12 @@ const DiscoverGigsPage = () => {
                     <span className={styles.filterLabel}>View</span>
                     <Select
                         data={VIEWS.map(([key, label]) => ({ label, value: key }))}
-                        onChange={(value) =>
-                            setParam('view', !value || value === 'list' ? null : value)
-                        }
+                        onChange={(value) => {
+                            const next: ViewKey = value === 'cal' ? 'cal' : 'list';
+
+                            writeGigsView(next);
+                            setParam('view', next === 'list' ? null : next);
+                        }}
                         size="xs"
                         value={view}
                         width={120}

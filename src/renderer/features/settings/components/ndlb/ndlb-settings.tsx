@@ -9,6 +9,7 @@ import {
     type MixFeed,
     updateMixFeeds,
 } from '/@/renderer/features/ndlb/bridge';
+import { type GigsView, readGigsView, writeGigsView } from '/@/renderer/features/ndlb/gigs-view';
 import {
     MIX_ENGINES,
     type MixedBag,
@@ -203,6 +204,7 @@ export const NdlbSettings = memo(() => {
 
     const [tags, setTags] = useState<TagLists>(() => readTagLists());
     const [bag, setBag] = useState<MixedBag>(() => readMixedBag());
+    const [gigsView, setGigsView] = useState<GigsView>(() => readGigsView());
     const [autoFetch, setAutoFetch] = useState(() => readAutoFetch());
     const [feeds, setFeeds] = useState<MixFeed[]>([]);
     const [feedDraft, setFeedDraft] = useState({ label: '', url: '' });
@@ -416,6 +418,28 @@ export const NdlbSettings = memo(() => {
             description:
                 'Engines the "Mixed bag" mix source asks; the bridge fuses their top N by reciprocal rank fusion.',
             title: 'Mixed bag engines',
+        },
+        {
+            control: (
+                <Select
+                    data={[
+                        { label: 'List', value: 'list' },
+                        { label: 'Calendar', value: 'cal' },
+                    ]}
+                    onChange={(value) => {
+                        const next: GigsView = value === 'cal' ? 'cal' : 'list';
+
+                        setGigsView(next);
+                        writeGigsView(next);
+                    }}
+                    size="xs"
+                    value={gigsView}
+                    width={120}
+                />
+            ),
+            description:
+                'What the Gigs & Festivals page opens in. The View dropdown on the page updates this too.',
+            title: 'Gigs & Festivals view',
         },
         {
             control: (
