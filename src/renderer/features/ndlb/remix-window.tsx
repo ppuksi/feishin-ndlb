@@ -220,7 +220,16 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
     );
 
     const items = sortRemixes(
-        (remixQuery.data?.items ?? []).filter((it) => keepVariant(it, artist, title)),
+        (remixQuery.data?.items ?? [])
+            .filter((it) => keepVariant(it, artist, title))
+            .map((it) => {
+                // a variant fetched in this window is owned even though the cached query is older
+                const job = jobs[`${it.title}|${it.artist}`];
+
+                return job?.state === 'success' && job.songId
+                    ? { ...it, owned: true, songId: it.songId || job.songId }
+                    : it;
+            }),
         sort,
     );
 
