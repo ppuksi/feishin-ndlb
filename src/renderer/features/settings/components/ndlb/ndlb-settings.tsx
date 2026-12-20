@@ -2,6 +2,7 @@ import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { deriveBridgeUrl } from '/@/renderer/features/ndlb/bridge';
+import { type TagKind, type TagLists, TagListsEditor } from '/@/renderer/features/ndlb/tag-manager';
 import {
     SettingOption,
     SettingsSection,
@@ -166,6 +167,68 @@ export const NdlbSettings = memo(() => {
 
     const derivedHint = deriveBridgeUrl(currentServer?.url);
 
+    const readTagLists = (): TagLists => {
+        const empty: TagLists = { artists: [], collections: [], festivals: [], shows: [] };
+
+        try {
+            const raw = JSON.parse(window.localStorage.getItem('ndlb:discover-tags') || 'null');
+            const colls = JSON.parse(window.localStorage.getItem('ndlb:collections') || '[]');
+
+            return {
+                artists: Array.isArray(raw?.artists) ? raw.artists : [],
+                collections: Array.isArray(colls) ? colls : [],
+                festivals: Array.isArray(raw?.festivals) ? raw.festivals : [],
+                shows: Array.isArray(raw?.shows) ? raw.shows : [],
+            };
+        } catch {
+            return empty;
+        }
+    };
+
+    const [tags, setTags] = useState<TagLists>(() => readTagLists());
+
+    const writeTags = (next: TagLists) => {
+        setTags(next);
+
+        try {
+            const raw =
+                JSON.parse(window.localStorage.getItem('ndlb:discover-tags') || 'null') || {};
+            window.localStorage.setItem(
+                'ndlb:discover-tags',
+                JSON.stringify({
+                    ...raw,
+                    artists: next.artists,
+                    festivals: next.festivals,
+                    shows: next.shows,
+                }),
+            );
+            window.localStorage.setItem('ndlb:collections', JSON.stringify(next.collections));
+        } catch {
+            /* localStorage unavailable: keep the in-memory list only */
+        }
+    };
+
+    const tagAdd = (kind: TagKind, label: string) => {
+        if (kind === 'collections') {
+            writeTags({ ...tags, collections: [...tags.collections, { label, query: label }] });
+            return;
+        }
+        if (!tags[kind].includes(label)) {
+            writeTags({ ...tags, [kind]: [...tags[kind], label] });
+        }
+    };
+
+    const tagRemove = (kind: TagKind, label: string) => {
+        if (kind === 'collections') {
+            writeTags({
+                ...tags,
+                collections: tags.collections.filter((c) => c.label !== label),
+            });
+            return;
+        }
+        writeTags({ ...tags, [kind]: tags[kind].filter((x) => x !== label) });
+    };
+
     const options: SettingOption[] = [
         {
             control: (
@@ -238,6 +301,12 @@ export const NdlbSettings = memo(() => {
             description:
                 'Optional. Base URL of the ndlb gigs service. Leave empty to hide the Gigs & Festivals page.',
             title: 'Gigs API base',
+        },
+        {
+            control: <TagListsEditor lists={tags} onAdd={tagAdd} onRemove={tagRemove} />,
+            description:
+                'Your own Discover tags and collections, the same lists the DJ Sets page uses.',
+            title: 'Discover tags',
         },
     ];
 

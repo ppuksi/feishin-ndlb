@@ -31,6 +31,7 @@ import {
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { formatDur, splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
+import { type TagKind, TagManagerModal } from '/@/renderer/features/ndlb/tag-manager';
 import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/tracklist-panel';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -148,7 +149,7 @@ const DiscoverDjSetsPage = () => {
     const [sort, setSort] = useState<SortKey>('added');
     const [page, setPage] = useState(1);
     const [ownColls, setOwnColls] = useState<Array<{ label: string; query: string }>>([]);
-    const [collTerm, setCollTerm] = useState('');
+    const [tagModal, setTagModal] = useState(false);
     const [gigsBase, setGigsBase] = useState<string | undefined>(undefined);
     const discoverRef = useRef<HTMLElement>(null);
     const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
@@ -167,7 +168,6 @@ const DiscoverDjSetsPage = () => {
         shows: [],
     });
     const [followed, setFollowed] = useState<string[]>([]);
-    const [tagDraft, setTagDraft] = useState({ artists: '', festivals: '', shows: '' });
     const [tlOpen, setTlOpen] = useState<Record<string, boolean>>({});
     const [tlStates, setTlStates] = useState<Record<string, TracklistState>>({});
 
@@ -428,15 +428,6 @@ const DiscoverDjSetsPage = () => {
         }
     };
 
-    const addCollection = () => {
-        const label = collTerm.trim();
-        if (!label) {
-            return;
-        }
-        saveCollections([...ownColls.filter((c) => c.label !== label), { label, query: label }]);
-        setCollTerm('');
-    };
-
     const saveTags = (
         next: { artists: string[]; festivals: string[]; shows: string[] },
         nextFollowed: string[] = followed,
@@ -451,17 +442,6 @@ const DiscoverDjSetsPage = () => {
         } catch {
             // storage unavailable: the tags last for this session only
         }
-    };
-
-    const addTag = (kind: 'artists' | 'festivals' | 'shows') => {
-        const label = tagDraft[kind].trim();
-        if (!label) {
-            return;
-        }
-        if (!myTags[kind].includes(label)) {
-            saveTags({ ...myTags, [kind]: [...myTags[kind], label] });
-        }
-        setTagDraft((d) => ({ ...d, [kind]: '' }));
     };
 
     const removeTag = (kind: 'artists' | 'festivals' | 'shows', label: string) => {
@@ -479,6 +459,31 @@ const DiscoverDjSetsPage = () => {
             myTags,
             followed.includes(label) ? followed.filter((x) => x !== label) : [...followed, label],
         );
+
+    const tagLists = {
+        artists: myTags.artists,
+        collections: ownColls,
+        festivals: myTags.festivals,
+        shows: myTags.shows,
+    };
+
+    const handleTagAdd = (kind: TagKind, label: string) => {
+        if (kind === 'collections') {
+            saveCollections([...ownColls, { label, query: label }]);
+            return;
+        }
+        if (!myTags[kind].includes(label)) {
+            saveTags({ ...myTags, [kind]: [...myTags[kind], label] });
+        }
+    };
+
+    const handleTagRemove = (kind: TagKind, label: string) => {
+        if (kind === 'collections') {
+            saveCollections(ownColls.filter((x) => x.label !== label));
+            return;
+        }
+        removeTag(kind, label);
+    };
 
     const artistTags = Array.from(new Set([...adjItems.map((a) => a.name), ...myTags.artists]));
     const showTags = Array.from(
@@ -813,8 +818,16 @@ const DiscoverDjSetsPage = () => {
             <section className={styles.section}>
                 <div className={styles.threeCol}>
                     <div>
-                        <div className={styles.sectionTitle}>
-                            <span>Collections</span>
+                        <div className={styles.colTitle}>
+                            Collections
+                            <button
+                                className={styles.addBtn}
+                                onClick={() => setTagModal(true)}
+                                title="Add or remove tags"
+                                type="button"
+                            >
+                                +
+                            </button>
                         </div>
                         {SERIES.map((series) => {
                             const owned = new Map<number, DjSetRow>();
@@ -944,28 +957,9 @@ const DiscoverDjSetsPage = () => {
                                 ))}
                             </div>
                         ) : null}
-                        <div className={styles.artistLookup}>
-                            <TextInput
-                                miw={140}
-                                onChange={(e) => setCollTerm(e.currentTarget.value)}
-                                placeholder="Add a collection…"
-                                size="sm"
-                                value={collTerm}
-                            />
-                            <Button
-                                disabled={!collTerm.trim()}
-                                onClick={addCollection}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                +
-                            </Button>
-                        </div>
                     </div>
                     <div>
-                        <div className={styles.sectionTitle}>
-                            <span>Upcoming weekly shows</span>
-                        </div>
+                        <div className={styles.colTitle}>Upcoming weekly shows</div>
                         {showRows.map((r) => (
                             <div className={styles.upcomingRow} key={`up-s-${r.label}`}>
                                 <button
@@ -996,30 +990,9 @@ const DiscoverDjSetsPage = () => {
                                 <Spinner container size={16} /> checking shows…
                             </div>
                         ) : null}
-                        <div className={styles.artistLookup}>
-                            <TextInput
-                                miw={120}
-                                onChange={(e) =>
-                                    setTagDraft((d) => ({ ...d, shows: e.currentTarget.value }))
-                                }
-                                placeholder="Add weekly show…"
-                                size="xs"
-                                value={tagDraft.shows}
-                            />
-                            <Button
-                                disabled={!tagDraft.shows.trim()}
-                                onClick={() => addTag('shows')}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                +
-                            </Button>
-                        </div>
                     </div>
                     <div>
-                        <div className={styles.sectionTitle}>
-                            <span>Upcoming festivals</span>
-                        </div>
+                        <div className={styles.colTitle}>Upcoming festivals</div>
                         {festTags.map((label) => (
                             <div className={styles.upcomingRow} key={`up-f-${label}`}>
                                 <button
@@ -1047,28 +1020,6 @@ const DiscoverDjSetsPage = () => {
                                 ) : null}
                             </div>
                         ))}
-                        <div className={styles.artistLookup}>
-                            <TextInput
-                                miw={120}
-                                onChange={(e) =>
-                                    setTagDraft((d) => ({
-                                        ...d,
-                                        festivals: e.currentTarget.value,
-                                    }))
-                                }
-                                placeholder="Add festival…"
-                                size="xs"
-                                value={tagDraft.festivals}
-                            />
-                            <Button
-                                disabled={!tagDraft.festivals.trim()}
-                                onClick={() => addTag('festivals')}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                +
-                            </Button>
-                        </div>
                     </div>
                 </div>
                 {gapQuery ? (
@@ -1083,6 +1034,14 @@ const DiscoverDjSetsPage = () => {
             <section className={styles.section} ref={discoverRef}>
                 <div className={styles.sectionTitle}>
                     <span>Discover</span>
+                    <button
+                        className={styles.addBtn}
+                        onClick={() => setTagModal(true)}
+                        title="Add or remove tags"
+                        type="button"
+                    >
+                        +
+                    </button>
                 </div>
                 <div className={styles.artistLookup}>
                     <TextInput
@@ -1142,28 +1101,6 @@ const DiscoverDjSetsPage = () => {
                                 <Spinner container size={18} /> Looking up adjacent artists…
                             </div>
                         ) : null}
-                        <div className={styles.artistLookup}>
-                            <TextInput
-                                miw={150}
-                                onChange={(e) =>
-                                    setTagDraft((d) => ({
-                                        ...d,
-                                        artists: e.currentTarget.value,
-                                    }))
-                                }
-                                placeholder="Add artist…"
-                                size="sm"
-                                value={tagDraft.artists}
-                            />
-                            <Button
-                                disabled={!tagDraft.artists.trim()}
-                                onClick={() => addTag('artists')}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                +
-                            </Button>
-                        </div>
                     </div>
                     <div>
                         <div className={styles.colTitle}>Weekly shows</div>
@@ -1206,28 +1143,6 @@ const DiscoverDjSetsPage = () => {
                                 </span>
                             ))}
                         </div>
-                        <div className={styles.artistLookup}>
-                            <TextInput
-                                miw={150}
-                                onChange={(e) =>
-                                    setTagDraft((d) => ({
-                                        ...d,
-                                        shows: e.currentTarget.value,
-                                    }))
-                                }
-                                placeholder="Add weekly show…"
-                                size="sm"
-                                value={tagDraft.shows}
-                            />
-                            <Button
-                                disabled={!tagDraft.shows.trim()}
-                                onClick={() => addTag('shows')}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                +
-                            </Button>
-                        </div>
                     </div>
                     <div>
                         <div className={styles.colTitle}>Festival</div>
@@ -1258,28 +1173,6 @@ const DiscoverDjSetsPage = () => {
                                 </span>
                             ))}
                         </div>
-                        <div className={styles.artistLookup}>
-                            <TextInput
-                                miw={150}
-                                onChange={(e) =>
-                                    setTagDraft((d) => ({
-                                        ...d,
-                                        festivals: e.currentTarget.value,
-                                    }))
-                                }
-                                placeholder="Add festival…"
-                                size="sm"
-                                value={tagDraft.festivals}
-                            />
-                            <Button
-                                disabled={!tagDraft.festivals.trim()}
-                                onClick={() => addTag('festivals')}
-                                size="xs"
-                                variant="subtle"
-                            >
-                                +
-                            </Button>
-                        </div>
                     </div>
                 </div>
                 {discoverQuery ? (
@@ -1298,6 +1191,14 @@ const DiscoverDjSetsPage = () => {
                     title="Fresh sets"
                 />
             </section>
+            {tagModal ? (
+                <TagManagerModal
+                    lists={tagLists}
+                    onAdd={handleTagAdd}
+                    onClose={() => setTagModal(false)}
+                    onRemove={handleTagRemove}
+                />
+            ) : null}
         </div>
     );
 };

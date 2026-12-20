@@ -1050,7 +1050,69 @@ button.albumCoverBox:not(:disabled) {
 }
 
 .threeCol > * {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
     min-width: 0;
+}
+
+/* Small + button that opens the tag manager (next to a column or section title). */
+.add-btn,
+.addBtn {
+    margin-left: auto;
+    padding: 0 6px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: none;
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1.3;
+    cursor: pointer;
+}
+
+.add-btn:hover,
+.addBtn:hover {
+    background: var(--theme-colors-border);
+}
+
+/* Tag manager overlay: the one + that replaces the inline add boxes. */
+.tag-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
+}
+
+.modal-backdrop,
+.modalBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 12vh;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.modal-card,
+.modalCard {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-spacing-sm);
+    width: min(560px, 92vw);
+    max-height: 70vh;
+    overflow: auto;
+    padding: var(--theme-spacing-md);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-md);
+    background: var(--theme-colors-background-surface);
+}
+
+.modal-head,
+.modalHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
 @media (max-width: 1100px) {
