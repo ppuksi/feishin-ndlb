@@ -108,6 +108,7 @@ const withBridgeTimeout = async <T>(
     timeoutMs: number,
     run: (signal: AbortSignal) => Promise<T>,
     outer?: AbortSignal,
+    timeoutLabel = 'bridge request timed out',
 ): Promise<T> => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -125,7 +126,7 @@ const withBridgeTimeout = async <T>(
         return await run(controller.signal);
     } catch (err) {
         if (err instanceof Error && err.name === 'AbortError' && !outer?.aborted) {
-            throw new Error('bridge request timed out');
+            throw new Error(timeoutLabel);
         }
 
         throw err;
@@ -1985,6 +1986,10 @@ export interface GigVenue {
     slug?: null | string;
 }
 
+/** The gigs service answers from its own DB (0.03 s warm); a hung host must not spin forever. */
+const GIGS_TIMEOUT_MS = 15000;
+export const GIGS_TIMEOUT_LABEL = 'event source timed out';
+
 export const fetchGigs = async (
     base: string,
     query: GigsQuery = {},
@@ -2000,14 +2005,24 @@ export const fetchGigs = async (
         params.set(key, value === true ? '1' : String(value));
     });
 
-    const res = await fetch(`${base}/gigs/events?${params.toString()}`, { signal: opts?.signal });
-    const data = (await res.json().catch(() => null)) as GigsResponse | null;
+    // Same discipline as every bridge call: own timeout, outer signal forwarded, readable error —
+    // a gigs host that accepts the connection and then stalls used to spin the page forever (the
+    // probe on 2026-12-20 06:00 sat on the spinner at t+45 s with no answer and no error).
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${base}/gigs/events?${params.toString()}`, { signal });
+            const data = (await res.json().catch(() => null)) as GigsResponse | null;
 
-    if (!res.ok) {
-        throw new Error(data?.error || `gigs ${res.status}`);
-    }
+            if (!res.ok) {
+                throw new Error(data?.error || `gigs ${res.status}`);
+            }
 
-    return data ?? {};
+            return data ?? {};
+        },
+        opts?.signal,
+        GIGS_TIMEOUT_LABEL,
+    );
 };
 
 /** GET /gigs/event?id= — one event with description; null when the id is gone (404). */
@@ -2016,22 +2031,29 @@ export const fetchGigEvent = async (
     id: string,
     opts?: { signal?: AbortSignal },
 ): Promise<GigEvent | null> => {
-    const res = await fetch(`${base}/gigs/event?id=${encodeURIComponent(id)}`, {
-        signal: opts?.signal,
-    });
+    return withBridgeTimeout(
+        GIGS_TIMEOUT_MS,
+        async (signal) => {
+            const res = await fetch(`${base}/gigs/event?id=${encodeURIComponent(id)}`, {
+                signal,
+            });
 
-    if (res.status === 404) {
-        return null;
-    }
+            if (res.status === 404) {
+                return null;
+            }
 
-    const data = (await res.json().catch(() => null)) as GigEvent | null;
+            const data = (await res.json().catch(() => null)) as GigEvent | null;
 
-    if (!res.ok) {
-        const err = data as unknown as null | { error?: string };
-        throw new Error(err?.error || `gigs ${res.status}`);
-    }
+            if (!res.ok) {
+                const err = data as unknown as null | { error?: string };
+                throw new Error(err?.error || `gigs ${res.status}`);
+            }
 
-    return data;
+            return data;
+        },
+        opts?.signal,
+        GIGS_TIMEOUT_LABEL,
+    );
 };
 
 export const gigsIcsUrl = (base: string, id: string): string =>

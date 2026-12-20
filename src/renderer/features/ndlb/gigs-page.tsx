@@ -125,7 +125,7 @@ const DiscoverGigsPage = () => {
     const matchOnly = searchParams.get('match') === '1';
 
     const setParam = useCallback(
-        (key: string, value: null | string) => {
+        (key: string, value: null | string, opts?: { replace?: boolean }) => {
             const params = new URLSearchParams(searchParams);
 
             if (value === null || value === '') {
@@ -134,7 +134,9 @@ const DiscoverGigsPage = () => {
                 params.set(key, value);
             }
 
-            setSearchParams(params, { replace: false });
+            // Facet clicks are worth a history entry (Back steps through them); the text filter
+            // is not — one entry per keystroke would bury the Back button (2026-12-20 review).
+            setSearchParams(params, { replace: opts?.replace ?? false });
         },
         [searchParams, setSearchParams],
     );
@@ -236,7 +238,7 @@ const DiscoverGigsPage = () => {
         <div className={styles.gigRow} key={key}>
             <div className={styles.gigDate}>
                 <span className={styles.gigDay}>{fmtDay(e.start)}</span>
-                <span className={styles.gigTime}>{fmtTime(e.start)}</span>
+                <span className={styles.gigTime}>{e.allDay ? '' : fmtTime(e.start)}</span>
             </div>
             <div className={styles.gigBody}>
                 <button
@@ -369,11 +371,15 @@ const DiscoverGigsPage = () => {
                             {[
                                 ev.kind,
                                 fmtDay(ev.start),
-                                fmtTime(ev.start),
+                                ev.allDay ? '' : fmtTime(ev.start),
                                 ev.end ? `– ${fmtTime(ev.end)}` : '',
-                                count !== null && count >= 0
-                                    ? `in ${count} day${count === 1 ? '' : 's'}`
-                                    : '',
+                                count === null
+                                    ? ''
+                                    : count === 0
+                                      ? 'today'
+                                      : count > 0
+                                        ? `in ${count} day${count === 1 ? '' : 's'}`
+                                        : '',
                             ]
                                 .filter(Boolean)
                                 .join(' · ')}
@@ -512,28 +518,39 @@ const DiscoverGigsPage = () => {
             {gigsQuery.isError ? (
                 <div className={styles.info}>
                     Event source is unreachable —{' '}
-                    {(gigsQuery.error as Error)?.message || 'no answer'}.
+                    {(gigsQuery.error as Error)?.message || 'no answer'}.{' '}
+                    <button
+                        className={styles.textLink}
+                        onClick={() => {
+                            void gigsQuery.refetch();
+                        }}
+                        type="button"
+                    >
+                        Try again
+                    </button>
                 </div>
             ) : null}
 
-            <div className={styles.gigStats}>
-                <span>
-                    <b>{stats.total}</b> upcoming
-                </span>
-                <span>
-                    <b>{stats.festivals}</b> festivals
-                </span>
-                {stats.nearest !== null ? (
+            {data ? (
+                <div className={styles.gigStats}>
                     <span>
-                        nearest <b>{stats.nearest.toFixed(1)} km</b>
+                        <b>{stats.total}</b> upcoming
                     </span>
-                ) : null}
-                {stats.next ? (
                     <span>
-                        next <b>{fmtDay(stats.next)}</b>
+                        <b>{stats.festivals}</b> festivals
                     </span>
-                ) : null}
-            </div>
+                    {stats.nearest !== null ? (
+                        <span>
+                            nearest <b>{stats.nearest.toFixed(1)} km</b>
+                        </span>
+                    ) : null}
+                    {stats.next ? (
+                        <span>
+                            next <b>{fmtDay(stats.next)}</b>
+                        </span>
+                    ) : null}
+                </div>
+            ) : null}
 
             {data?.pending ? (
                 <div className={styles.info}>
@@ -589,7 +606,7 @@ const DiscoverGigsPage = () => {
                     miw={220}
                     onChange={(e) => {
                         setTerm(e.currentTarget.value);
-                        setParam('q', e.currentTarget.value || null);
+                        setParam('q', e.currentTarget.value || null, { replace: true });
                     }}
                     placeholder="filter: artist, venue, city…"
                     value={term}
@@ -598,7 +615,7 @@ const DiscoverGigsPage = () => {
 
             {gigsQuery.isLoading ? (
                 <Spinner container size={24} />
-            ) : events.length === 0 ? (
+            ) : gigsQuery.isError ? null : events.length === 0 ? (
                 <div className={styles.info}>
                     Nothing here yet.{' '}
                     {where === 'nearby' ? (
