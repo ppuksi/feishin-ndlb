@@ -69,6 +69,21 @@ const mixScore = (mix: MixItem, nowMs: number): number => {
 };
 
 /**
+ * Split a long row list into two parallel columns for a wide screen (the owner's "put the lists
+ * in 2 columns" ask). Ranks stay readable down-then-across: column 1 holds the first half, column
+ * 2 the second, so a 1..50 chart reads 1..25 left and 26..50 right. Short lists (< 8 rows) stay a
+ * single column; the CSS drops back to one column on a narrow window anyway.
+ */
+export const splitColumns = <T,>(items: T[]): T[][] => {
+    if (items.length < 8) {
+        return [items];
+    }
+    const half = Math.ceil(items.length / 2);
+
+    return [items.slice(0, half), items.slice(half)];
+};
+
+/**
  * Sort mixes. 'top' keeps the search order when no row carries a date yet (relevance is better
  * than a blind shuffle), otherwise ranks by popularity x freshness.
  */

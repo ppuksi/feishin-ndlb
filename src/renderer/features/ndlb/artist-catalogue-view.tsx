@@ -30,6 +30,7 @@ import {
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
+import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
@@ -648,7 +649,19 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 </button>
                 <div className={styles.comment}>{album.year || ''}</div>
                 {isOwned ? (
-                    <Badge variant="default">In library</Badge>
+                    // the same standard as the DJ set rows: an owned release gets the golden
+                    // play (plays the library album), the badge is only for an id we cannot use
+                    album.albumId && serverId ? (
+                        <div className={styles.cardBottom}>
+                            <LibraryAlbumPlayButton
+                                albumId={album.albumId}
+                                serverId={serverId}
+                                title={album.title}
+                            />
+                        </div>
+                    ) : (
+                        <Badge variant="default">In library</Badge>
+                    )
                 ) : (
                     <div className={styles.cardBottom}>
                         <Button
@@ -938,7 +951,15 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                         </span>
                                     </div>
                                     {single.owned ? (
-                                        <Badge variant="default">In library</Badge>
+                                        single.albumId && serverId ? (
+                                            <LibraryAlbumPlayButton
+                                                albumId={single.albumId}
+                                                serverId={serverId}
+                                                title={single.title}
+                                            />
+                                        ) : (
+                                            <Badge variant="default">In library</Badge>
+                                        )
                                     ) : (
                                         <>
                                             <Button

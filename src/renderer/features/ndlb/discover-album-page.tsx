@@ -22,6 +22,7 @@ import {
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import {
     remixEligible,
@@ -340,7 +341,17 @@ const DiscoverAlbumPage = () => {
                                       : 'Request album'}
                             </Button>
                         )}
-                        {owned ? <Badge variant="default">In library</Badge> : null}
+                        {owned ? (
+                            ownedId ? (
+                                <LibraryAlbumPlayButton
+                                    albumId={ownedId}
+                                    serverId={serverId}
+                                    title={album.title}
+                                />
+                            ) : (
+                                <Badge variant="default">In library</Badge>
+                            )
+                        ) : null}
                         {request.message ? (
                             <span
                                 className={
@@ -495,7 +506,15 @@ const DiscoverAlbumPage = () => {
                                             {item.title}
                                         </button>
                                         {item.owned ? (
-                                            <Badge variant="default">In library</Badge>
+                                            item.albumId ? (
+                                                <LibraryAlbumPlayButton
+                                                    albumId={item.albumId}
+                                                    serverId={serverId}
+                                                    title={item.title}
+                                                />
+                                            ) : (
+                                                <Badge variant="default">In library</Badge>
+                                            )
                                         ) : null}
                                     </div>
                                     <div className={styles.comment}>

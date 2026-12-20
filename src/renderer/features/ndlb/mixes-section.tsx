@@ -35,7 +35,7 @@ import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const MIX_PAGE = 8;
 const MIX_MAX = 25;
-const MIX_JOB_MAX_MS = 20 * 60 * 1000;
+const MIX_JOB_MAX_MS = 40 * 60 * 1000;
 
 interface MixesSectionProps {
     /** artist/label tag passed to the download request (so the row lands under the right name) */
@@ -49,7 +49,11 @@ interface MixesSectionProps {
     /** section title, default "DJ mixes" */
     title?: string;
 }
-type MixJobState = { message?: string; state: 'done' | 'error' | 'idle' | 'running' };
+type MixJobState = {
+    detail?: string;
+    message?: string;
+    state: 'done' | 'error' | 'idle' | 'running';
+};
 
 type MixSource = 'mixcloud' | 'soundcloud' | 'youtube';
 
@@ -137,6 +141,32 @@ export const MixesSection = ({
                     }
                     if (job.status === 'done') {
                         setMixJobs((prev) => ({ ...prev, [id]: { state: 'done' } }));
+                    } else if (job.status === 'retrying') {
+                        // mixlane retries a failed yt-dlp run itself (30 s / 2 min / 10 min) and
+                        // says why: the row stays "downloading" with the attempt count instead of
+                        // turning into a Retry button the owner has to press.
+                        setMixJobs((prev) => ({
+                            ...prev,
+                            [id]: {
+                                detail: job.error || '',
+                                message: `retry ${job.attempt ?? 1}/${
+                                    job.attempts ?? 4
+                                } in ${job.retryIn ?? 0}s`,
+                                state: 'running',
+                            },
+                        }));
+                    } else if (job.status === 'running') {
+                        setMixJobs((prev) => ({
+                            ...prev,
+                            [id]: {
+                                detail: job.error || '',
+                                message:
+                                    job.attempt && job.attempt > 1
+                                        ? `attempt ${job.attempt}/${job.attempts ?? 4}`
+                                        : undefined,
+                                state: 'running',
+                            },
+                        }));
                     } else if (job.status === 'error') {
                         setMixJobs((prev) => ({
                             ...prev,
@@ -390,7 +420,14 @@ export const MixesSection = ({
                                                 <Badge variant="default">In library</Badge>
                                             )
                                         ) : state === 'running' ? (
-                                            <span className={styles.requestNote}>Downloading…</span>
+                                            <span
+                                                className={styles.requestNote}
+                                                title={job?.detail || job?.message || ''}
+                                            >
+                                                {job?.message
+                                                    ? `Downloading… ${job.message}`
+                                                    : 'Downloading…'}
+                                            </span>
                                         ) : (
                                             <Button
                                                 disabled={!mix.id}

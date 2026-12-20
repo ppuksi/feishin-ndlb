@@ -32,6 +32,7 @@ import {
     searchArtists,
 } from '/@/renderer/features/ndlb/bridge';
 import { FreshDiscoveriesTab, RecentAddedTab } from '/@/renderer/features/ndlb/discover-tabs';
+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
@@ -79,6 +80,7 @@ const DiscoverPage = () => {
     const [artistTerm, setArtistTerm] = useState('');
     const [mode, setMode] = useState<DiscoverMode>('balanced');
     const [roll, setRoll] = useState(0);
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const deferredTerm = useDebounced(artistTerm, 350);
     const term = deferredTerm.trim();
 
@@ -637,105 +639,124 @@ const DiscoverPage = () => {
                         )}
                     </section>
 
-                    <section className={styles.section}>
-                        <div className={styles.sectionTitle}>
-                            <span>Top songs</span>
-                            <span className={styles.source}>
-                                via Deezer
-                                {topSongs.length > 0
-                                    ? ` · ${topSongs.filter((s) => !s.owned).length} to fetch`
-                                    : ''}
-                            </span>
-                        </div>
-                        {topSongsQuery.isLoading ? (
-                            <Spinner container size={22} />
-                        ) : topSongsQuery.error ? (
-                            <div className={styles.empty}>
-                                Top songs lookup failed:{' '}
-                                {topSongsQuery.error instanceof Error
-                                    ? topSongsQuery.error.message
-                                    : 'unknown'}
+                    <div className={styles.twoCol}>
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Top songs</span>
+                                <span className={styles.source}>
+                                    via Deezer
+                                    {topSongs.length > 0
+                                        ? ` · ${topSongs.filter((s) => !s.owned).length} to fetch`
+                                        : ''}
+                                </span>
                             </div>
-                        ) : topSongs.length > 0 ? (
-                            <div>
-                                {topSongs.map((song) => {
-                                    const key = `top|${song.artist || ''}|${song.title}`;
+                            {topSongsQuery.isLoading ? (
+                                <Spinner container size={22} />
+                            ) : topSongsQuery.error ? (
+                                <div className={styles.empty}>
+                                    Top songs lookup failed:{' '}
+                                    {topSongsQuery.error instanceof Error
+                                        ? topSongsQuery.error.message
+                                        : 'unknown'}
+                                </div>
+                            ) : topSongs.length > 0 ? (
+                                <div>
+                                    {topSongs.map((song) => {
+                                        const key = `top|${song.artist || ''}|${song.title}`;
 
-                                    return (
-                                        <TrackRow
-                                            key={key}
-                                            onFetch={() =>
-                                                fetchSimilarSong(
-                                                    key,
-                                                    song.artist || seedName || '',
-                                                    song.title,
-                                                )
-                                            }
-                                            onOpenArtist={openArtistName}
-                                            row={{
-                                                album: song.album,
-                                                artist: song.artist,
-                                                cover: song.cover,
-                                                deezerId: song.deezerId,
-                                                durationMs: song.durationMs,
-                                                owned: song.owned,
-                                                preview: song.preview,
-                                                songId: song.songId,
-                                                title: song.title,
-                                            }}
-                                            serverId={serverId}
-                                            state={songStates[key]}
-                                            target={target}
-                                        />
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <div className={styles.empty}>No top songs for this seed.</div>
-                        )}
-                    </section>
+                                        return (
+                                            <TrackRow
+                                                key={key}
+                                                onFetch={() =>
+                                                    fetchSimilarSong(
+                                                        key,
+                                                        song.artist || seedName || '',
+                                                        song.title,
+                                                    )
+                                                }
+                                                onOpenArtist={openArtistName}
+                                                onRemix={(artist, title) =>
+                                                    setRemixTarget({ artist, title })
+                                                }
+                                                row={{
+                                                    album: song.album,
+                                                    artist: song.artist,
+                                                    cover: song.cover,
+                                                    deezerId: song.deezerId,
+                                                    durationMs: song.durationMs,
+                                                    owned: song.owned,
+                                                    preview: song.preview,
+                                                    songId: song.songId,
+                                                    title: song.title,
+                                                }}
+                                                serverId={serverId}
+                                                state={songStates[key]}
+                                                target={target}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className={styles.empty}>No top songs for this seed.</div>
+                            )}
+                        </section>
 
-                    <section className={styles.section}>
-                        <div className={styles.sectionTitle}>
-                            <span>Similar songs</span>
-                            <span className={styles.source}>
-                                fresh from neighbouring artists
-                                {similarSongsQuery.data?.via
-                                    ? ` · ${similarSongsQuery.data.via}`
-                                    : ''}
-                            </span>
-                        </div>
-                        {similarSongsQuery.isLoading ? (
-                            <Spinner container size={22} />
-                        ) : similarSongs.length > 0 ? (
-                            <div>
-                                {similarSongs.map((row) => {
-                                    const key = `${row.artist || ''}|${row.title}`;
-                                    return (
-                                        <TrackRow
-                                            key={key}
-                                            onFetch={() =>
-                                                fetchSimilarSong(key, row.artist || '', row.title)
-                                            }
-                                            onOpenArtist={openArtistName}
-                                            row={row}
-                                            serverId={serverId}
-                                            state={songStates[key]}
-                                            target={target}
-                                        />
-                                    );
-                                })}
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Similar songs</span>
+                                <span className={styles.source}>
+                                    fresh from neighbouring artists
+                                    {similarSongsQuery.data?.via
+                                        ? ` · ${similarSongsQuery.data.via}`
+                                        : ''}
+                                </span>
                             </div>
-                        ) : (
-                            <div className={styles.empty}>
-                                {similarSongsQuery.data?.error
-                                    ? `Similar songs failed: ${similarSongsQuery.data.error}`
-                                    : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
-                            </div>
-                        )}
-                    </section>
+                            {similarSongsQuery.isLoading ? (
+                                <Spinner container size={22} />
+                            ) : similarSongs.length > 0 ? (
+                                <div>
+                                    {similarSongs.map((row) => {
+                                        const key = `${row.artist || ''}|${row.title}`;
+                                        return (
+                                            <TrackRow
+                                                key={key}
+                                                onFetch={() =>
+                                                    fetchSimilarSong(
+                                                        key,
+                                                        row.artist || '',
+                                                        row.title,
+                                                    )
+                                                }
+                                                onOpenArtist={openArtistName}
+                                                onRemix={(artist, title) =>
+                                                    setRemixTarget({ artist, title })
+                                                }
+                                                row={row}
+                                                serverId={serverId}
+                                                state={songStates[key]}
+                                                target={target}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className={styles.empty}>
+                                    {similarSongsQuery.data?.error
+                                        ? `Similar songs failed: ${similarSongsQuery.data.error}`
+                                        : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
+                                </div>
+                            )}
+                        </section>
+                    </div>
                 </>
             )}
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
+            ) : null}
         </div>
     );
 };

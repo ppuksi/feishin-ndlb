@@ -22,6 +22,7 @@ import {
     searchArtists,
     searchTracks,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
@@ -200,7 +201,15 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                     url={row.preview}
                 />
                 {row.owned ? (
-                    <Badge variant="default">In library</Badge>
+                    row.songId ? (
+                        <LibraryPlayButton
+                            serverId={server?.id}
+                            songId={row.songId}
+                            title={row.title}
+                        />
+                    ) : (
+                        <Badge variant="default">In library</Badge>
+                    )
                 ) : (
                     <>
                         <Button

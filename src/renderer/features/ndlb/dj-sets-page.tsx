@@ -27,7 +27,7 @@ import {
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
-import { formatDur } from '/@/renderer/features/ndlb/mix-utils';
+import { formatDur, splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
 import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/tracklist-panel';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -507,66 +507,74 @@ const DiscoverDjSetsPage = () => {
                         {shown.length === 0 ? (
                             <div className={styles.empty}>Nothing matches that filter.</div>
                         ) : (
-                            <div className={styles.mixList}>
-                                {shown.map((m) => (
-                                    <div key={m.albumId || m.name}>
-                                        <div className={styles.mixRow}>
-                                            <img
-                                                alt=""
-                                                className={styles.mixRowThumb}
-                                                loading="lazy"
-                                                onError={(e) => {
-                                                    (
-                                                        e.currentTarget as HTMLImageElement
-                                                    ).style.display = 'none';
-                                                }}
-                                                src={coverOf(m.albumId)}
-                                            />
-                                            <div className={styles.mixRowCols}>
-                                                <button
-                                                    className={`${styles.mixRowTitle} ${styles.textLink}`}
-                                                    onClick={() => openAlbum(m.albumId)}
-                                                    title={`Open ${m.name}`}
-                                                    type="button"
-                                                >
-                                                    {prettyName(m.name)}
-                                                </button>
-                                                <span className={styles.mixRowMeta}>
-                                                    {[
-                                                        m.artist,
-                                                        m.year,
-                                                        formatDur(m.durationSec),
-                                                        `${m.songCount ?? 0} track${
-                                                            (m.songCount ?? 0) === 1 ? '' : 's'
-                                                        }`,
-                                                        m.created
-                                                            ? `added ${dateOf(m.created)}`
-                                                            : '',
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(' · ')}
-                                                </span>
+                            <div className={styles.twoCol}>
+                                {splitColumns(shown).map((col, ci) => (
+                                    <div className={styles.mixList} key={`setcol${ci}`}>
+                                        {col.map((m) => (
+                                            <div key={m.albumId || m.name}>
+                                                <div className={styles.mixRow}>
+                                                    <img
+                                                        alt=""
+                                                        className={styles.mixRowThumb}
+                                                        loading="lazy"
+                                                        onError={(e) => {
+                                                            (
+                                                                e.currentTarget as HTMLImageElement
+                                                            ).style.display = 'none';
+                                                        }}
+                                                        src={coverOf(m.albumId)}
+                                                    />
+                                                    <div className={styles.mixRowCols}>
+                                                        <button
+                                                            className={`${styles.mixRowTitle} ${styles.textLink}`}
+                                                            onClick={() => openAlbum(m.albumId)}
+                                                            title={`Open ${m.name}`}
+                                                            type="button"
+                                                        >
+                                                            {prettyName(m.name)}
+                                                        </button>
+                                                        <span className={styles.mixRowMeta}>
+                                                            {[
+                                                                m.artist,
+                                                                m.year,
+                                                                formatDur(m.durationSec),
+                                                                `${m.songCount ?? 0} track${
+                                                                    (m.songCount ?? 0) === 1
+                                                                        ? ''
+                                                                        : 's'
+                                                                }`,
+                                                                m.created
+                                                                    ? `added ${dateOf(m.created)}`
+                                                                    : '',
+                                                            ]
+                                                                .filter(Boolean)
+                                                                .join(' · ')}
+                                                        </span>
+                                                    </div>
+                                                    <span className={styles.mixRowSlot}>
+                                                        <Button
+                                                            onClick={() =>
+                                                                toggleTracklist(m.albumId)
+                                                            }
+                                                            size="xs"
+                                                            variant="subtle"
+                                                        >
+                                                            {tlOpen[m.albumId]
+                                                                ? 'Hide tracks'
+                                                                : 'Tracklist'}
+                                                        </Button>
+                                                        <LibraryAlbumPlayButton
+                                                            albumId={m.albumId}
+                                                            serverId={serverId}
+                                                            title={m.name}
+                                                        />
+                                                    </span>
+                                                </div>
+                                                {tlOpen[m.albumId] && tlStates[m.albumId] ? (
+                                                    <TracklistPanel state={tlStates[m.albumId]} />
+                                                ) : null}
                                             </div>
-                                            <span className={styles.mixRowSlot}>
-                                                <Button
-                                                    onClick={() => toggleTracklist(m.albumId)}
-                                                    size="xs"
-                                                    variant="subtle"
-                                                >
-                                                    {tlOpen[m.albumId]
-                                                        ? 'Hide tracks'
-                                                        : 'Tracklist'}
-                                                </Button>
-                                                <LibraryAlbumPlayButton
-                                                    albumId={m.albumId}
-                                                    serverId={serverId}
-                                                    title={m.name}
-                                                />
-                                            </span>
-                                        </div>
-                                        {tlOpen[m.albumId] && tlStates[m.albumId] ? (
-                                            <TracklistPanel state={tlStates[m.albumId]} />
-                                        ) : null}
+                                        ))}
                                     </div>
                                 ))}
                             </div>

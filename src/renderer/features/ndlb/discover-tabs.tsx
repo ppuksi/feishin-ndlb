@@ -21,6 +21,7 @@ import {
     fetchRecentAdditions,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -49,6 +50,7 @@ type RequestState = { label?: string; state: 'done' | 'error' | 'pending' };
 export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }) => {
     const navigate = useNavigate();
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const requestBusy = useRef<Record<string, boolean>>({});
     const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
     const songBusy = useRef<Record<string, boolean>>({});
@@ -319,6 +321,7 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                                     key={key}
                                     onFetch={() => fetchTrack(key, song.artist || '', title)}
                                     onOpenArtist={openArtistName}
+                                    onRemix={(artist, title) => setRemixTarget({ artist, title })}
                                     row={{
                                         artist: song.artist,
                                         cover: song.cover,
@@ -339,6 +342,13 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
             {artists.length + albums.length + songs.length === 0 ? (
                 <div className={styles.empty}>Nothing new on record yet.</div>
             ) : null}
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
+            ) : null}
         </>
     );
 };
@@ -351,6 +361,7 @@ export const RecentAddedTab = ({
     target?: BridgeTarget | null;
 }) => {
     const navigate = useNavigate();
+    const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const recentQuery = useQuery({
         enabled: !!target,
         queryFn: ({ signal }) => fetchRecentAdditions(target as BridgeTarget, 12, { signal }),
@@ -451,6 +462,7 @@ export const RecentAddedTab = ({
                         {tracks.map((t) => (
                             <TrackRow
                                 key={`${t.songId || ''}|${t.title}`}
+                                onRemix={(artist, title) => setRemixTarget({ artist, title })}
                                 row={{
                                     album: t.album,
                                     artist: t.artist,
@@ -466,6 +478,13 @@ export const RecentAddedTab = ({
                         ))}
                     </div>
                 </section>
+            ) : null}
+            {remixTarget ? (
+                <RemixWindow
+                    artist={remixTarget.artist}
+                    onClose={() => setRemixTarget(null)}
+                    title={remixTarget.title}
+                />
             ) : null}
         </>
     );

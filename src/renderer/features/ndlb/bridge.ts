@@ -1162,10 +1162,15 @@ export const fetchLibraryMixes = async (
 };
 
 export interface MixJob {
+    /** 1-based yt-dlp run number / total runs (mixlane retries a failed download itself) */
+    attempt?: number;
+    attempts?: number;
     error?: string;
     id?: string;
     path?: string;
-    status?: 'done' | 'error' | 'running' | 'unknown';
+    /** seconds until the next attempt while status is 'retrying' */
+    retryIn?: number;
+    status?: 'done' | 'error' | 'retrying' | 'running' | 'unknown';
     tag?: unknown;
 }
 

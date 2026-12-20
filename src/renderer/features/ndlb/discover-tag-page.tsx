@@ -27,6 +27,7 @@ import {
     fetchGenreHub,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
+import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
@@ -407,7 +408,17 @@ const DiscoverTagPage = () => {
                                         {r.year || ''}
                                     </span>
                                 </div>
-                                {r.owned ? <Badge variant="default">In library</Badge> : null}
+                                {r.owned ? (
+                                    r.albumId ? (
+                                        <LibraryAlbumPlayButton
+                                            albumId={r.albumId}
+                                            serverId={server?.id}
+                                            title={r.title || ''}
+                                        />
+                                    ) : (
+                                        <Badge variant="default">In library</Badge>
+                                    )
+                                ) : null}
                             </div>
                         ))}
                     </div>

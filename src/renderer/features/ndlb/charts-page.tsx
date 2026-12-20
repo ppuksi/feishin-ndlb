@@ -26,6 +26,7 @@ import {
     fetchMovers,
     loadBridgeTarget,
 } from '/@/renderer/features/ndlb/bridge';
+import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
@@ -409,47 +410,51 @@ const DiscoverChartsPage = () => {
                     ) : (moversQuery.data.items ?? []).length === 0 ? (
                         <div className={styles.empty}>No rank changes since the last snapshot.</div>
                     ) : (
-                        <div className={styles.songList}>
-                            {(moversQuery.data.items ?? []).map((mv) => {
-                                const change = mv.change;
-                                const badge =
-                                    change === 'new'
-                                        ? 'NEW'
-                                        : typeof change === 'number' && change > 0
-                                          ? `+${change}`
-                                          : `${change ?? ''}`;
-                                const key = `m:${mv.title}|${mv.artist}`;
+                        <div className={styles.twoCol}>
+                            {splitColumns(moversQuery.data.items ?? []).map((col, ci) => (
+                                <div className={styles.songList} key={`mcol${ci}`}>
+                                    {col.map((mv) => {
+                                        const change = mv.change;
+                                        const badge =
+                                            change === 'new'
+                                                ? 'NEW'
+                                                : typeof change === 'number' && change > 0
+                                                  ? `+${change}`
+                                                  : `${change ?? ''}`;
+                                        const key = `m:${mv.title}|${mv.artist}`;
 
-                                return (
-                                    <div className={styles.chartRowWrap} key={key}>
-                                        <span
-                                            className={
-                                                change === 'new' ||
-                                                (typeof change === 'number' && change > 0)
-                                                    ? styles.requestOk
-                                                    : styles.requestError
-                                            }
-                                            style={{
-                                                fontWeight: 700,
-                                                minWidth: 42,
-                                                textAlign: 'right',
-                                            }}
-                                        >
-                                            {badge}
-                                        </span>
-                                        {renderRow(key, {
-                                            album: mv.label,
-                                            artist: mv.artist,
-                                            cover: mv.cover,
-                                            deezerId: mv.deezerId,
-                                            owned: mv.owned,
-                                            rank: mv.rank,
-                                            songId: mv.songId,
-                                            title: mv.title || '',
-                                        })}
-                                    </div>
-                                );
-                            })}
+                                        return (
+                                            <div className={styles.chartRowWrap} key={key}>
+                                                <span
+                                                    className={
+                                                        change === 'new' ||
+                                                        (typeof change === 'number' && change > 0)
+                                                            ? styles.requestOk
+                                                            : styles.requestError
+                                                    }
+                                                    style={{
+                                                        fontWeight: 700,
+                                                        minWidth: 42,
+                                                        textAlign: 'right',
+                                                    }}
+                                                >
+                                                    {badge}
+                                                </span>
+                                                {renderRow(key, {
+                                                    album: mv.label,
+                                                    artist: mv.artist,
+                                                    cover: mv.cover,
+                                                    deezerId: mv.deezerId,
+                                                    owned: mv.owned,
+                                                    rank: mv.rank,
+                                                    songId: mv.songId,
+                                                    title: mv.title || '',
+                                                })}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ))}
                         </div>
                     )}
                 </section>
@@ -493,12 +498,16 @@ const DiscoverChartsPage = () => {
                     ) : items.length === 0 ? (
                         <div className={styles.empty}>No tracks for this genre.</div>
                     ) : (
-                        <div className={styles.songList}>
-                            {items.map((item: ChartItem) => {
-                                const key = `${item.title}|${item.artist}`;
+                        <div className={styles.twoCol}>
+                            {splitColumns(items).map((col, ci) => (
+                                <div className={styles.songList} key={`col${ci}`}>
+                                    {col.map((item: ChartItem) => {
+                                        const key = `${item.title}|${item.artist}`;
 
-                                return renderRow(`c:${key}`, item);
-                            })}
+                                        return renderRow(`c:${key}`, item);
+                                    })}
+                                </div>
+                            ))}
                         </div>
                     )}
                 </section>
