@@ -339,8 +339,14 @@ const DiscoverGigsPage = () => {
             out.push({ label: l.label, value: originValue(l) });
         });
 
+        // A remembered origin that was deleted from the DB still needs an option, otherwise the
+        // Select value matches nothing, Mantine warns and the choice looks reset.
+        if (origin && !out.some((o) => o.value === originValue(origin))) {
+            out.push({ label: origin.label, value: originValue(origin) });
+        }
+
         return out;
-    }, [locationsQuery.data]);
+    }, [locationsQuery.data, origin]);
 
     const saveLoc = () => {
         const label = locLabel.trim();
