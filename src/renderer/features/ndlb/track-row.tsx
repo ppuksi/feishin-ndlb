@@ -145,38 +145,48 @@ export const TrackRow = ({
                     )}
                 </span>
             </div>
-            {canRemix && onRemix ? (
-                <RemixRButton
-                    onOpen={() => onRemix(row.artist || '', row.title)}
+            <span className={styles.trackSlot}>
+                {canRemix && onRemix ? (
+                    <RemixRButton
+                        onOpen={() => onRemix(row.artist || '', row.title)}
+                        title={row.title}
+                    />
+                ) : null}
+            </span>
+            <span className={styles.trackSlot}>
+                <PreviewButton
+                    lazy={
+                        target
+                            ? (row.owned || fetchedSongId) && playSongId
+                                ? () => fetchLibPreview(target, playSongId as string)
+                                : row.deezerId
+                                  ? () => fetchFreshPreview(target, row.deezerId as string)
+                                  : row.songId
+                                    ? () => fetchLibPreview(target, row.songId as string)
+                                    : undefined
+                            : undefined
+                    }
+                    maxSeconds={playSongId ? 30 : row.deezerId ? undefined : 30}
                     title={row.title}
+                    url={row.preview}
                 />
-            ) : null}
-            <PreviewButton
-                lazy={
-                    target
-                        ? (row.owned || fetchedSongId) && playSongId
-                            ? () => fetchLibPreview(target, playSongId as string)
-                            : row.deezerId
-                              ? () => fetchFreshPreview(target, row.deezerId as string)
-                              : row.songId
-                                ? () => fetchLibPreview(target, row.songId as string)
-                                : undefined
-                        : undefined
-                }
-                maxSeconds={playSongId ? 30 : row.deezerId ? undefined : 30}
-                title={row.title}
-                url={row.preview}
-            />
-            {playable ? (
-                <LibraryPlayButton serverId={serverId} songId={playSongId} title={row.title} />
-            ) : owned ? (
-                // owned but no songId to play: never fall through to Fetch and pull a second copy
-                <Badge variant="default">In library</Badge>
-            ) : !hideFetch && onFetch ? (
-                <Button disabled={pending || done} onClick={onFetch} size="xs" variant="subtle">
-                    {pending ? state?.label || 'Working…' : done ? state?.label || 'Done' : 'Fetch'}
-                </Button>
-            ) : null}
+            </span>
+            <span className={styles.trackAction}>
+                {playable ? (
+                    <LibraryPlayButton serverId={serverId} songId={playSongId} title={row.title} />
+                ) : owned ? (
+                    // owned but no songId to play: never fall through to Fetch and pull a second copy
+                    <Badge variant="default">In library</Badge>
+                ) : !hideFetch && onFetch ? (
+                    <Button disabled={pending || done} onClick={onFetch} size="xs" variant="subtle">
+                        {pending
+                            ? state?.label || 'Working…'
+                            : done
+                              ? state?.label || 'Done'
+                              : 'Fetch'}
+                    </Button>
+                ) : null}
+            </span>
             {state?.state === 'error' ? (
                 <span className={styles.requestError}>{state.label}</span>
             ) : null}

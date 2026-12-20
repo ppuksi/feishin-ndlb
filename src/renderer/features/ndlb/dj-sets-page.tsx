@@ -11,7 +11,7 @@
  *   6. free search box
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -22,9 +22,11 @@ import {
     type DjSetRow,
     fetchAdjacentArtists,
     fetchDjSets,
+    fetchGigs,
     fetchShows,
     fetchTracklist,
     loadBridgeTarget,
+    loadGigsBase,
 } from '/@/renderer/features/ndlb/bridge';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { formatDur, splitColumns } from '/@/renderer/features/ndlb/mix-utils';
@@ -33,6 +35,7 @@ import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/t
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
+import { Select } from '/@/shared/components/select/select';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
@@ -145,8 +148,9 @@ const DiscoverDjSetsPage = () => {
     const [page, setPage] = useState(1);
     const [ownColls, setOwnColls] = useState<Array<{ label: string; query: string }>>([]);
     const [collTerm, setCollTerm] = useState('');
+    const [gigsBase, setGigsBase] = useState<string | undefined>(undefined);
+    const discoverRef = useRef<HTMLElement>(null);
     const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
-    const [incoming, setIncoming] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
     const [selArtists, setSelArtists] = useState<string[]>([]);
     const [selShows, setSelShows] = useState<string[]>([]);
@@ -178,6 +182,20 @@ const DiscoverDjSetsPage = () => {
             cancelled = true;
         };
     }, [serverUrl]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        loadGigsBase().then((resolved) => {
+            if (!cancelled) {
+                setGigsBase(resolved);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         setPage(1);
@@ -327,6 +345,21 @@ const DiscoverDjSetsPage = () => {
               })
             : undefined;
 
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const nextYearIso = new Date(Date.now() + 400 * 86400000).toISOString().slice(0, 10);
+    const festQuery = useQuery({
+        enabled: !!gigsBase,
+        queryFn: ({ signal }) =>
+            fetchGigs(
+                gigsBase as string,
+                { from: todayIso, kind: 'festival', limit: 200, sort: 'date', to: nextYearIso },
+                { signal },
+            ),
+        queryKey: ['ndlb', 'gigs-festivals', gigsBase],
+        retry: 1,
+        staleTime: 30 * 60 * 1000,
+    });
+
     if (server?.type !== ServerType.NAVIDROME) {
         return (
             <div className={styles.page}>
@@ -355,9 +388,6 @@ const DiscoverDjSetsPage = () => {
 
     const year = new Date().getFullYear();
     const scanPending = setsQuery.isLoading || setsQuery.data?.pending;
-    const activeIncoming = [...INCOMING.shows, ...INCOMING.festivals].find(
-        (i) => i.label === incoming,
-    );
     const freeQuery = searchTerm.trim().length >= 2 ? `${searchTerm.trim()} dj set ${year}` : '';
 
     const openAlbum = (albumId: string) =>
@@ -448,6 +478,50 @@ const DiscoverDjSetsPage = () => {
     );
     const discoverPick = [...selArtists, ...selShows, ...selFests];
     const discoverQuery = discoverPick.join(' ');
+
+    const festDate = (label: string): string => {
+        const ev = (festQuery.data?.events ?? []).find((e) =>
+            (e.title || '').toLowerCase().includes(label.toLowerCase()),
+        );
+        if (!ev?.start) {
+            return '';
+        }
+        const d = new Date(ev.start);
+
+        return Number.isNaN(d.getTime())
+            ? ''
+            : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    };
+
+    const showRows = Array.from(
+        new Set([
+            ...followed,
+            ...followItems.map((f) => f.label),
+            ...INCOMING.shows.map((s) => s.label),
+            ...myTags.shows,
+        ]),
+    ).map((label) => {
+        const f = followItems.find((x) => x.label === label);
+        const ep = f?.latest?.episode ? `#${f.latest.episode}` : '';
+        const date = f?.latest?.uploadDate ? String(f.latest.uploadDate).slice(0, 10) : '';
+        const own = f?.ownedMax ? `have #${f.ownedMax}` : '';
+
+        return { label, meta: [ep, date, own].filter(Boolean).join(' · ') };
+    });
+
+    const pickShow = (label: string) => {
+        setSelShows((prev) => (prev.includes(label) ? prev : [...prev, label]));
+        requestAnimationFrame(() =>
+            discoverRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        );
+    };
+
+    const pickFest = (label: string) => {
+        setSelFests((prev) => (prev.includes(label) ? prev : [...prev, label]));
+        requestAnimationFrame(() =>
+            discoverRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        );
+    };
 
     return (
         <div className={styles.page}>
@@ -718,106 +792,153 @@ const DiscoverDjSetsPage = () => {
             </section>
 
             <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Collections</span>
-                </div>
-                {SERIES.map((series) => {
-                    const owned = new Map<number, DjSetRow>();
-                    sets.filter((m) => series.test.test(textOf(m))).forEach((m) => {
-                        const y = yearOf(m);
-                        if (y >= series.from && y <= series.to && !owned.has(y)) {
-                            owned.set(y, m);
-                        }
-                    });
-                    const years: number[] = [];
-                    for (let y = series.from; y <= series.to; y += 1) {
-                        years.push(y);
-                    }
+                <div className={styles.threeCol}>
+                    <div>
+                        <div className={styles.sectionTitle}>
+                            <span>Collections</span>
+                        </div>
+                        {SERIES.map((series) => {
+                            const owned = new Map<number, DjSetRow>();
+                            sets.filter((m) => series.test.test(textOf(m))).forEach((m) => {
+                                const y = yearOf(m);
+                                if (y >= series.from && y <= series.to && !owned.has(y)) {
+                                    owned.set(y, m);
+                                }
+                            });
+                            const years: number[] = [];
+                            for (let y = series.from; y <= series.to; y += 1) {
+                                years.push(y);
+                            }
+                            const selYear = gapQuery?.label.startsWith(`${series.label} `)
+                                ? gapQuery.label.slice(series.label.length + 1)
+                                : null;
 
-                    return (
-                        <div key={series.key}>
-                            <div className={styles.info}>
-                                {series.label} {owned.size}/{years.length}
-                            </div>
-                            <div className={styles.chipRow}>
-                                {years.map((y) => {
-                                    const hit = owned.get(y);
-
-                                    return hit ? (
-                                        <button
-                                            className={styles.chipActive}
-                                            key={y}
-                                            onClick={() => openAlbum(hit.albumId)}
-                                            title={`Open ${prettyName(hit.name)}`}
-                                            type="button"
-                                        >
-                                            {y}
-                                        </button>
-                                    ) : (
-                                        <button
-                                            className={styles.chip}
-                                            key={y}
-                                            onClick={() => {
+                            return (
+                                <div className={styles.upcomingRow} key={series.key}>
+                                    <div className={styles.upcomingName}>
+                                        {series.label} {owned.size}/{years.length}
+                                    </div>
+                                    <Select
+                                        data={years.map((y) => ({
+                                            label: owned.has(y)
+                                                ? `${y} · in your library`
+                                                : `${y} · search`,
+                                            value: String(y),
+                                        }))}
+                                        onChange={(value) => {
+                                            if (!value) {
+                                                return;
+                                            }
+                                            const y = Number(value);
+                                            const hit = owned.get(y);
+                                            if (hit) {
+                                                openAlbum(hit.albumId);
+                                            } else {
                                                 setGapQuery({
                                                     label: `${series.label} ${y}`,
                                                     query: series.query(y),
                                                 });
-                                                setIncoming('');
-                                            }}
-                                            title={`Search for ${series.query(y)}`}
-                                            type="button"
-                                        >
-                                            {y}
-                                        </button>
-                                    );
-                                })}
+                                            }
+                                        }}
+                                        placeholder="year…"
+                                        size="xs"
+                                        value={selYear}
+                                        width={170}
+                                    />
+                                </div>
+                            );
+                        })}
+                        {ownColls.length > 0 ? (
+                            <div className={styles.chipRow}>
+                                {ownColls.map((c) => (
+                                    <button
+                                        className={
+                                            gapQuery?.label === c.label
+                                                ? styles.chipActive
+                                                : styles.chip
+                                        }
+                                        key={c.label}
+                                        onClick={() => {
+                                            setGapQuery(
+                                                gapQuery?.label === c.label
+                                                    ? null
+                                                    : { label: c.label, query: c.query },
+                                            );
+                                        }}
+                                        onDoubleClick={() =>
+                                            saveCollections(
+                                                ownColls.filter((x) => x.label !== c.label),
+                                            )
+                                        }
+                                        title={`Search ${c.query} (double-click removes)`}
+                                        type="button"
+                                    >
+                                        {c.label}
+                                    </button>
+                                ))}
                             </div>
+                        ) : null}
+                        <div className={styles.artistLookup}>
+                            <TextInput
+                                miw={140}
+                                onChange={(e) => setCollTerm(e.currentTarget.value)}
+                                placeholder="Add a collection…"
+                                size="sm"
+                                value={collTerm}
+                            />
+                            <Button
+                                disabled={!collTerm.trim()}
+                                onClick={addCollection}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                +
+                            </Button>
                         </div>
-                    );
-                })}
-                {ownColls.length > 0 ? (
-                    <div className={styles.chipRow}>
-                        {ownColls.map((c) => (
+                    </div>
+                    <div>
+                        <div className={styles.sectionTitle}>
+                            <span>Upcoming weekly shows</span>
+                        </div>
+                        {showRows.map((r) => (
                             <button
-                                className={
-                                    gapQuery?.label === c.label ? styles.chipActive : styles.chip
-                                }
-                                key={c.label}
-                                onClick={() => {
-                                    setGapQuery(
-                                        gapQuery?.label === c.label
-                                            ? null
-                                            : { label: c.label, query: c.query },
-                                    );
-                                    setIncoming('');
-                                }}
-                                onDoubleClick={() =>
-                                    saveCollections(ownColls.filter((x) => x.label !== c.label))
-                                }
-                                title={`Search ${c.query} (double-click removes)`}
+                                className={styles.upcomingRow}
+                                key={`up-s-${r.label}`}
+                                onClick={() => pickShow(r.label)}
+                                title="Add this show to Discover and search"
                                 type="button"
                             >
-                                {c.label}
+                                <span className={styles.upcomingName}>{r.label}</span>
+                                {r.meta ? (
+                                    <span className={styles.upcomingMeta}>{r.meta}</span>
+                                ) : null}
+                            </button>
+                        ))}
+                        {showsQuery.data?.pending ? (
+                            <div className={styles.info}>
+                                <Spinner container size={16} /> checking shows…
+                            </div>
+                        ) : null}
+                    </div>
+                    <div>
+                        <div className={styles.sectionTitle}>
+                            <span>Upcoming festivals</span>
+                        </div>
+                        {festTags.map((label) => (
+                            <button
+                                className={styles.upcomingRow}
+                                key={`up-f-${label}`}
+                                onClick={() => pickFest(label)}
+                                title="Add this festival to Discover and search"
+                                type="button"
+                            >
+                                <span className={styles.upcomingName}>{label}</span>
+                                {festDate(label) ? (
+                                    <span className={styles.upcomingMeta}>{festDate(label)}</span>
+                                ) : null}
                             </button>
                         ))}
                     </div>
-                ) : null}
-                <div className={styles.artistLookup}>
-                    <TextInput
-                        miw={240}
-                        onChange={(e) => setCollTerm(e.currentTarget.value)}
-                        placeholder="Add a collection…"
-                        size="sm"
-                        value={collTerm}
-                    />
-                    <Button
-                        disabled={!collTerm.trim()}
-                        onClick={addCollection}
-                        size="xs"
-                        variant="subtle"
-                    >
-                        +
-                    </Button>
                 </div>
                 {gapQuery ? (
                     <MixesSection
@@ -828,10 +949,25 @@ const DiscoverDjSetsPage = () => {
                 ) : null}
             </section>
 
-            <section className={styles.section}>
+            <section className={styles.section} ref={discoverRef}>
                 <div className={styles.sectionTitle}>
                     <span>Discover</span>
                 </div>
+                <div className={styles.artistLookup}>
+                    <TextInput
+                        miw={320}
+                        onChange={(e) => setSearchTerm(e.currentTarget.value)}
+                        placeholder="Find a DJ set: artist, festival or show name…"
+                        size="sm"
+                        value={searchTerm}
+                    />
+                    {searchTerm ? (
+                        <Button onClick={() => setSearchTerm('')} size="xs" variant="subtle">
+                            Clear
+                        </Button>
+                    ) : null}
+                </div>
+                {freeQuery ? <MixesSection query={freeQuery} title="Search results" /> : null}
                 <div className={styles.threeCol}>
                     <div>
                         <div className={styles.info}>Artist</div>
@@ -986,117 +1122,6 @@ const DiscoverDjSetsPage = () => {
                         defaultSort="newest"
                         query={discoverQuery}
                         title={(n) => `${n} match${n === 1 ? '' : 'es'} for ${discoverQuery}`}
-                    />
-                ) : null}
-
-                <div className={styles.sectionTitle}>
-                    <span>Find a DJ set</span>
-                </div>
-                <div className={styles.artistLookup}>
-                    <TextInput
-                        miw={320}
-                        onChange={(e) => setSearchTerm(e.currentTarget.value)}
-                        placeholder="Artist, festival or show name…"
-                        size="sm"
-                        value={searchTerm}
-                    />
-                    {searchTerm ? (
-                        <Button onClick={() => setSearchTerm('')} size="xs" variant="subtle">
-                            Clear
-                        </Button>
-                    ) : null}
-                </div>
-                {freeQuery ? <MixesSection query={freeQuery} title="Search results" /> : null}
-            </section>
-
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Upcoming</span>
-                </div>
-                <div className={styles.twoCol}>
-                    <div>
-                        <div className={styles.info}>Weekly shows</div>
-                        {followItems.length > 0 ? (
-                            <div className={styles.mixList}>
-                                {followItems.map((f) => (
-                                    <div className={styles.mixRow} key={f.key}>
-                                        <div className={styles.mixRowCols}>
-                                            <span className={styles.mixRowTitle}>{f.label}</span>
-                                            <span className={styles.mixRowMeta}>
-                                                {f.latest && f.latest.episode
-                                                    ? `latest #${f.latest.episode} · ${f.latest.title || ''}`
-                                                    : 'no numbered episode found online'}
-                                                {f.ownedMax
-                                                    ? ` · you have up to #${f.ownedMax}`
-                                                    : ' · none in your library'}
-                                                {f.behind ? ` · ${f.behind} behind` : ''}
-                                            </span>
-                                        </div>
-                                        <span className={styles.mixRowSlot}>
-                                            {f.latest?.url ? (
-                                                <a
-                                                    className={styles.textLink}
-                                                    href={f.latest.url}
-                                                    rel="noreferrer"
-                                                    target="_blank"
-                                                    title={f.latest.title}
-                                                >
-                                                    Latest
-                                                </a>
-                                            ) : null}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : showsQuery.data?.pending ? (
-                            <div className={styles.info}>
-                                <Spinner container size={18} /> Checking the weekly shows…
-                            </div>
-                        ) : null}
-                        <div className={styles.chipRow}>
-                            {INCOMING.shows.map((item) => (
-                                <button
-                                    className={
-                                        incoming === item.label ? styles.chipActive : styles.chip
-                                    }
-                                    key={item.label}
-                                    onClick={() => {
-                                        setIncoming(incoming === item.label ? '' : item.label);
-                                        setGapQuery(null);
-                                    }}
-                                    type="button"
-                                >
-                                    {item.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <div>
-                        <div className={styles.info}>Festivals</div>
-                        <div className={styles.chipRow}>
-                            {INCOMING.festivals.map((item) => (
-                                <button
-                                    className={
-                                        incoming === item.label ? styles.chipActive : styles.chip
-                                    }
-                                    key={item.label}
-                                    onClick={() => {
-                                        setIncoming(incoming === item.label ? '' : item.label);
-                                        setGapQuery(null);
-                                    }}
-                                    type="button"
-                                >
-                                    {item.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-                {activeIncoming ? (
-                    <MixesSection
-                        defaultSort="newest"
-                        query={`${activeIncoming.query} ${year}`}
-                        title={activeIncoming.label}
                     />
                 ) : null}
             </section>

@@ -152,27 +152,16 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
     return (
         <div className={styles.tracklistPanel}>
             <div className={styles.tracklistHead}>
-                Tracklist · {lines.length} track{lines.length === 1 ? '' : 's'} ·{' '}
-                {source === 'library'
-                    ? 'library tracks'
-                    : source === '1001tracklists'
-                      ? '1001Tracklists'
-                      : 'from the video description'}
+                <span>
+                    Tracklist · {lines.length} track{lines.length === 1 ? '' : 's'}
+                </span>
                 {data?.title && source === '1001tracklists' ? (
-                    <span className={styles.info}> · {decodeEntities(data.title)}</span>
+                    <span className={styles.tracklistSource}>{decodeEntities(data.title)}</span>
                 ) : null}
                 {data?.url ? (
-                    <>
-                        {' · '}
-                        <a
-                            className={styles.textLink}
-                            href={data.url}
-                            rel="noreferrer"
-                            target="_blank"
-                        >
-                            source
-                        </a>
-                    </>
+                    <a className={styles.textLink} href={data.url} rel="noreferrer" target="_blank">
+                        source
+                    </a>
                 ) : null}
             </div>
             <div className={styles.tracklistRows}>

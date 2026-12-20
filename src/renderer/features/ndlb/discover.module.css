@@ -641,8 +641,63 @@ button.albumCoverBox:not(:disabled) {
     flex: none;
     width: 38px;
     height: 38px;
+    border: 1px solid var(--theme-colors-border);
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.04);
+}
+
+/* Fixed-width action slots: the remix R, preview and the trailing play/Fetch keep their column
+   whether or not a row has that control, so a tracklist scans straight down. */
+.track-slot,
+.trackSlot {
+    display: inline-flex;
+    flex: 0 0 26px;
+    justify-content: center;
+    align-items: center;
+}
+
+.track-action,
+.trackAction {
+    display: inline-flex;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    align-items: center;
+    min-width: 76px;
+}
+
+/* DJ Sets: each collection / upcoming show / upcoming festival is one clickable row. */
+.upcoming-row,
+.upcomingRow {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--theme-spacing-sm);
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: var(--theme-radius-md);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.upcoming-row:hover,
+.upcomingRow:hover {
+    background: var(--theme-colors-border);
+}
+
+.upcoming-name,
+.upcomingName {
+    font-weight: 500;
+}
+
+.upcoming-meta,
+.upcomingMeta {
+    font-size: 0.8em;
+    opacity: 0.6;
+    white-space: nowrap;
 }
 
 .track-rank,
@@ -1252,11 +1307,22 @@ button.albumCoverBox:not(:disabled) {
 }
 
 .tracklistHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
     margin-bottom: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.tracklist-source {
     font-size: 0.74rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    opacity: 0.65;
+    opacity: 0.55;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    max-width: 60%;
 }
 
 .tracklistEmpty {
