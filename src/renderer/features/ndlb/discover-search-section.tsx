@@ -22,14 +22,13 @@ import {
     searchArtists,
     searchTracks,
 } from '/@/renderer/features/ndlb/bridge';
-import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
-import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { ServerType } from '/@/shared/types/domain-types';
 
@@ -210,7 +209,7 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                             title={row.title}
                         />
                     ) : (
-                        <Badge variant="default">In library</Badge>
+                        <InLibraryMark />
                     )
                 ) : (
                     <>

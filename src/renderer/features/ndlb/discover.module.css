@@ -659,10 +659,26 @@ button.albumCoverBox:not(:disabled) {
 .track-action,
 .trackAction {
     display: inline-flex;
-    flex: 0 0 auto;
-    justify-content: flex-end;
+    flex: 0 0 26px;
     align-items: center;
-    min-width: 76px;
+    justify-content: center;
+}
+
+/* Owned but no playable id: a 24 px tick instead of the wide "In library" badge, so the action
+   column keeps the same width as the icon buttons on every row. */
+.in-lib-mark,
+.inLibMark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+    color: #d99a1e;
+    font-size: 0.7rem;
+    opacity: 0.9;
 }
 
 /* DJ Sets: each collection / upcoming show / upcoming festival is one clickable row. */

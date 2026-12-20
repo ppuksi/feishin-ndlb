@@ -21,12 +21,11 @@ import {
     loadBridgeTarget,
     type RemixItem,
 } from '/@/renderer/features/ndlb/bridge';
-import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useCurrentServer } from '/@/renderer/store';
-import { Badge } from '/@/shared/components/badge/badge';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 export interface RemixTarget {
@@ -354,7 +353,7 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                                         title={rx.title}
                                                     />
                                                 ) : (
-                                                    <Badge variant="default">In library</Badge>
+                                                    <InLibraryMark />
                                                 )
                                             ) : (
                                                 <FetchButton

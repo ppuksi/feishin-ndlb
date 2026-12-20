@@ -22,7 +22,7 @@ import {
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
-import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import {
@@ -432,7 +432,7 @@ const DiscoverAlbumPage = () => {
                                                 title={track.title}
                                             />
                                         ) : (
-                                            <Badge variant="default">In library</Badge>
+                                            <InLibraryMark />
                                         )
                                     ) : (
                                         <>

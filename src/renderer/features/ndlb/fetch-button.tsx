@@ -33,3 +33,10 @@ export const FetchButton = ({ busy, disabled, done, hint, onClick }: FetchButton
 };
 
 export default FetchButton;
+
+/** Compact "owned, no playable id" mark for row slots (replaces the wide In library badge). */
+export const InLibraryMark = () => (
+    <span aria-label="In library" className={styles.inLibMark} title="In library">
+        ✓
+    </span>
+);

@@ -15,11 +15,10 @@ import {
     fetchLibPreview,
 } from '/@/renderer/features/ndlb/bridge';
 import styles from '/@/renderer/features/ndlb/discover.module.css';
-import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { remixEligible, RemixRButton } from '/@/renderer/features/ndlb/remix-window';
-import { Badge } from '/@/shared/components/badge/badge';
 
 export interface TrackRowData {
     album?: string;
@@ -176,7 +175,7 @@ export const TrackRow = ({
                     <LibraryPlayButton serverId={serverId} songId={playSongId} title={row.title} />
                 ) : owned ? (
                     // owned but no songId to play: never fall through to Fetch and pull a second copy
-                    <Badge variant="default">In library</Badge>
+                    <InLibraryMark />
                 ) : !hideFetch && onFetch ? (
                     <FetchButton
                         busy={pending}
