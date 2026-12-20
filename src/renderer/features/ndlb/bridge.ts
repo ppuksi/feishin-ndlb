@@ -696,15 +696,21 @@ export interface MixesResponse {
 }
 
 export interface MixItem {
+    /** direct audio URL (podcast RSS rows); other engines leave it empty */
+    audioUrl?: string;
     channel?: string;
     created?: string;
     durationSec?: number;
+    /** podcast feed id for a podcast row */
+    feed?: string;
     id?: string;
     /** already on the library side: the file is on the pool or a matching album is owned */
     inLibrary?: boolean;
     /** Navidrome album id for a row the bridge found in the library (golden library play) */
     libraryAlbumId?: string;
     source?: string;
+    /** engines that returned this row (mixed-bag rows only) */
+    sources?: string[];
     tags?: string[];
     thumbnail?: string;
     title?: string;
