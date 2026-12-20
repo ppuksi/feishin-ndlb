@@ -486,7 +486,9 @@ const DiscoverDjSetsPage = () => {
         new Set([...INCOMING.festivals.map((f) => f.label), ...myTags.festivals]),
     );
     const discoverPick = [...selArtists, ...selShows, ...selFests];
-    const discoverQuery = [...discoverPick, searchTyped].filter(Boolean).join(' ');
+    const discoverQuery = [...discoverPick, searchTyped.length >= 2 ? searchTyped : '']
+        .filter(Boolean)
+        .join(' ');
 
     const festDate = (label: string): string => {
         const ev = (festQuery.data?.events ?? []).find((e) =>
