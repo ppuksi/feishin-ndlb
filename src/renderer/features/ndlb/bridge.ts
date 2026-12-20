@@ -687,9 +687,13 @@ export const fetchRemixes = async (
 };
 
 export interface MixesResponse {
+    asked?: string[];
     count?: number;
+    /** mixed-bag only: per-engine status, `ok` | `empty` | `error` */
+    engines?: Record<string, string>;
     error?: string;
     items?: MixItem[];
+    perSource?: number;
     query?: string;
     /** how many rows the bridge holds for this query (only sent when it is more than `count`) */
     total?: number;
@@ -700,6 +704,8 @@ export interface MixItem {
     audioUrl?: string;
     channel?: string;
     created?: string;
+    /** yt-dlp page/stream URL for rows whose id is not a YouTube id (house-mixes stream) */
+    downloadUrl?: string;
     durationSec?: number;
     /** podcast feed id for a podcast row */
     feed?: string;
@@ -728,7 +734,16 @@ export const fetchMixes = async (
     opts?: {
         perSource?: number;
         signal?: AbortSignal;
-        source?: 'itunes' | 'mixcloud' | 'mixed' | 'podcast' | 'soundcloud' | 'youtube';
+        source?:
+            | 'hearthis'
+            | 'house-mixes'
+            | 'itunes'
+            | 'mixcloud'
+            | 'mixed'
+            | 'nts'
+            | 'podcast'
+            | 'soundcloud'
+            | 'youtube';
         sources?: string;
     },
 ): Promise<MixesResponse> => {
@@ -1200,7 +1215,7 @@ export interface MixJob {
 export const requestMixDownload = async (
     target: BridgeTarget,
     id: string,
-    opts?: { artist?: string; timeoutMs?: number },
+    opts?: { artist?: string; timeoutMs?: number; url?: string },
 ): Promise<MixJob> => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 30000);
@@ -1209,7 +1224,7 @@ export const requestMixDownload = async (
 
     try {
         res = await fetch(`${target.baseUrl}/mix-fetch`, {
-            body: JSON.stringify({ artist: opts?.artist || '', id }),
+            body: JSON.stringify({ artist: opts?.artist || '', id, url: opts?.url || '' }),
             headers: {
                 'Content-Type': 'application/json',
                 ...authHeaders(target),

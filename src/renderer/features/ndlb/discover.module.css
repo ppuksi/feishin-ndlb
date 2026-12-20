@@ -1196,6 +1196,52 @@ button.albumCoverBox:not(:disabled) {
     color: #f0a0a0;
 }
 
+/* Mixed-bag status strip: which engines answered this search, and how. */
+.engine-strip,
+.engineStrip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 4px;
+}
+
+.engine-pill,
+.enginePill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 0.72rem;
+    line-height: 1.4;
+}
+
+.engine-ok,
+.engineOk {
+    border-color: rgba(96, 200, 120, 0.45);
+    background: rgba(96, 200, 120, 0.12);
+    color: #8fe3a3;
+}
+
+.engine-empty,
+.engineEmpty {
+    border-color: var(--theme-colors-border);
+    color: inherit;
+    opacity: 0.6;
+}
+
+.engine-error,
+.engineError {
+    border-color: rgba(230, 96, 96, 0.45);
+    background: rgba(230, 96, 96, 0.12);
+    color: #f0a0a0;
+}
+
+.engine-note,
+.engineNote {
+    font-size: 0.72rem;
+    opacity: 0.55;
+}
+
 /* Collections: an owned year is a green "library" chip, a missing year a red "search" chip. */
 .chip-library,
 .chipLibrary {

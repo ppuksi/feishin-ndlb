@@ -221,7 +221,10 @@ export const MixesSection = ({
             mixStartedAt.current[mix.id] = Date.now();
             setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'running' } }));
             try {
-                const res = await requestMixDownload(target, mix.id, artist ? { artist } : {});
+                const res = await requestMixDownload(target, mix.id, {
+                    artist: artist || '',
+                    url: mix.downloadUrl || mix.url,
+                });
                 if (res.status === 'done') {
                     setMixJobs((prev) => ({ ...prev, [mix.id as string]: { state: 'done' } }));
                 } else if (res.status === 'error') {
@@ -315,6 +318,37 @@ export const MixesSection = ({
                     />
                 </div>
             </div>
+
+            {mixesQuery.data?.engines ? (
+                <div className={styles.engineStrip}>
+                    {Object.entries(mixesQuery.data.engines).map(([id, state]) => (
+                        <span
+                            className={`${styles.enginePill} ${
+                                state === 'ok'
+                                    ? styles.engineOk
+                                    : state === 'error'
+                                      ? styles.engineError
+                                      : styles.engineEmpty
+                            }`}
+                            key={id}
+                            title={
+                                state === 'ok'
+                                    ? 'answered'
+                                    : state === 'empty'
+                                      ? 'no rows for this query'
+                                      : 'failed; the rest of the merge is unaffected'
+                            }
+                        >
+                            {MIX_SOURCES.find((s) => s.id === id)?.label || id}
+                        </span>
+                    ))}
+                    {typeof mixesQuery.data.perSource === 'number' ? (
+                        <span className={styles.engineNote}>
+                            top {mixesQuery.data.perSource} each
+                        </span>
+                    ) : null}
+                </div>
+            ) : null}
 
             <div className={styles.chipRow}>
                 {(
