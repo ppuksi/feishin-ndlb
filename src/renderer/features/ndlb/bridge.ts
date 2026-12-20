@@ -686,6 +686,8 @@ export interface MixesResponse {
     error?: string;
     items?: MixItem[];
     query?: string;
+    /** how many rows the bridge holds for this query (only sent when it is more than `count`) */
+    total?: number;
 }
 
 export interface MixItem {

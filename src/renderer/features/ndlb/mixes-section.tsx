@@ -237,7 +237,12 @@ export const MixesSection = ({
     const rawAll = mixesQuery.data?.items ?? [];
     const mixes = sortMixes(rawAll, mixSort);
     const visible = mixes.slice(0, mixLimit);
-    const canShowMore = rawAll.length >= mixLimit && mixLimit < MIX_MAX;
+    // the bridge sends `total` when it holds more rows than this page got back; without it (older
+    // bridge / mixcloud) fall back to "a full page came back, so there may be more"
+    const totalKnown = typeof mixesQuery.data?.total === 'number';
+    const totalFound = mixesQuery.data?.total ?? rawAll.length;
+    const canShowMore =
+        mixLimit < MIX_MAX && (totalKnown ? totalFound > rawAll.length : rawAll.length >= mixLimit);
 
     return (
         <section className={`${styles.section} ${styles.mixSection}`}>
@@ -422,7 +427,11 @@ export const MixesSection = ({
                         size="xs"
                         variant="subtle"
                     >
-                        {mixesQuery.isFetching ? 'Loading…' : `Show more (${rawAll.length} found)`}
+                        {mixesQuery.isFetching
+                            ? 'Loading…'
+                            : totalKnown
+                              ? `Show more (${totalFound} found)`
+                              : 'Show more'}
                     </Button>
                 </div>
             ) : null}
