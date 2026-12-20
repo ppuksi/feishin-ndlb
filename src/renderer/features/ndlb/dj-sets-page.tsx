@@ -32,6 +32,7 @@ import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-
 import { formatDur, splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
 import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/tracklist-panel';
+import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
@@ -151,6 +152,7 @@ const DiscoverDjSetsPage = () => {
     const discoverRef = useRef<HTMLElement>(null);
     const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
     const [searchTerm, setSearchTerm] = useState('');
+    const searchTyped = useDebounced(searchTerm.trim(), 400);
     const [selArtists, setSelArtists] = useState<string[]>([]);
     const [selShows, setSelShows] = useState<string[]>([]);
     const [selFests, setSelFests] = useState<string[]>([]);
@@ -475,7 +477,7 @@ const DiscoverDjSetsPage = () => {
         new Set([...INCOMING.festivals.map((f) => f.label), ...myTags.festivals]),
     );
     const discoverPick = [...selArtists, ...selShows, ...selFests];
-    const discoverQuery = [...discoverPick, searchTerm.trim()].filter(Boolean).join(' ');
+    const discoverQuery = [...discoverPick, searchTyped].filter(Boolean).join(' ');
 
     const festDate = (label: string): string => {
         const ev = (festQuery.data?.events ?? []).find((e) =>
