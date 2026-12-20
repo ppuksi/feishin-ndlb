@@ -35,7 +35,6 @@ import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/t
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
-import { Select } from '/@/shared/components/select/select';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
@@ -388,7 +387,6 @@ const DiscoverDjSetsPage = () => {
 
     const year = new Date().getFullYear();
     const scanPending = setsQuery.isLoading || setsQuery.data?.pending;
-    const freeQuery = searchTerm.trim().length >= 2 ? `${searchTerm.trim()} dj set ${year}` : '';
 
     const openAlbum = (albumId: string) =>
         navigate(generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId }));
@@ -477,7 +475,7 @@ const DiscoverDjSetsPage = () => {
         new Set([...INCOMING.festivals.map((f) => f.label), ...myTags.festivals]),
     );
     const discoverPick = [...selArtists, ...selShows, ...selFests];
-    const discoverQuery = discoverPick.join(' ');
+    const discoverQuery = [...discoverPick, searchTerm.trim()].filter(Boolean).join(' ');
 
     const festDate = (label: string): string => {
         const ev = (festQuery.data?.events ?? []).find((e) =>
@@ -814,37 +812,52 @@ const DiscoverDjSetsPage = () => {
                                 : null;
 
                             return (
-                                <div className={styles.upcomingRow} key={series.key}>
-                                    <div className={styles.upcomingName}>
+                                <div key={series.key}>
+                                    <div className={styles.info}>
                                         {series.label} {owned.size}/{years.length}
                                     </div>
-                                    <Select
-                                        data={years.map((y) => ({
-                                            label: owned.has(y)
-                                                ? `${y} · in your library`
-                                                : `${y} · search`,
-                                            value: String(y),
-                                        }))}
-                                        onChange={(value) => {
-                                            if (!value) {
-                                                return;
-                                            }
-                                            const y = Number(value);
+                                    <div className={styles.chipRow}>
+                                        {years.map((y) => {
                                             const hit = owned.get(y);
-                                            if (hit) {
-                                                openAlbum(hit.albumId);
-                                            } else {
-                                                setGapQuery({
-                                                    label: `${series.label} ${y}`,
-                                                    query: series.query(y),
-                                                });
-                                            }
-                                        }}
-                                        placeholder="year…"
-                                        size="xs"
-                                        value={selYear}
-                                        width={170}
-                                    />
+                                            const active =
+                                                selYear === String(y) ||
+                                                (hit
+                                                    ? false
+                                                    : gapQuery?.label === `${series.label} ${y}`);
+
+                                            return hit ? (
+                                                <button
+                                                    className={styles.chipLibrary}
+                                                    key={y}
+                                                    onClick={() => openAlbum(hit.albumId)}
+                                                    title={`${y} · in your library — open ${prettyName(hit.name)}`}
+                                                    type="button"
+                                                >
+                                                    {y} library
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    className={`${styles.chipSearch} ${active ? styles.chipActive : ''}`}
+                                                    key={y}
+                                                    onClick={() => {
+                                                        setGapQuery(
+                                                            gapQuery?.label ===
+                                                                `${series.label} ${y}`
+                                                                ? null
+                                                                : {
+                                                                      label: `${series.label} ${y}`,
+                                                                      query: series.query(y),
+                                                                  },
+                                                        );
+                                                    }}
+                                                    title={`${y} missing — search ${series.query(y)}`}
+                                                    type="button"
+                                                >
+                                                    {y} search
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
                             );
                         })}
@@ -919,6 +932,25 @@ const DiscoverDjSetsPage = () => {
                                 <Spinner container size={16} /> checking shows…
                             </div>
                         ) : null}
+                        <div className={styles.artistLookup}>
+                            <TextInput
+                                miw={120}
+                                onChange={(e) =>
+                                    setTagDraft((d) => ({ ...d, shows: e.currentTarget.value }))
+                                }
+                                placeholder="Add weekly show…"
+                                size="xs"
+                                value={tagDraft.shows}
+                            />
+                            <Button
+                                disabled={!tagDraft.shows.trim()}
+                                onClick={() => addTag('shows')}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                +
+                            </Button>
+                        </div>
                     </div>
                     <div>
                         <div className={styles.sectionTitle}>
@@ -938,6 +970,28 @@ const DiscoverDjSetsPage = () => {
                                 ) : null}
                             </button>
                         ))}
+                        <div className={styles.artistLookup}>
+                            <TextInput
+                                miw={120}
+                                onChange={(e) =>
+                                    setTagDraft((d) => ({
+                                        ...d,
+                                        festivals: e.currentTarget.value,
+                                    }))
+                                }
+                                placeholder="Add festival…"
+                                size="xs"
+                                value={tagDraft.festivals}
+                            />
+                            <Button
+                                disabled={!tagDraft.festivals.trim()}
+                                onClick={() => addTag('festivals')}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                +
+                            </Button>
+                        </div>
                     </div>
                 </div>
                 {gapQuery ? (
@@ -967,7 +1021,6 @@ const DiscoverDjSetsPage = () => {
                         </Button>
                     ) : null}
                 </div>
-                {freeQuery ? <MixesSection query={freeQuery} title="Search results" /> : null}
                 <div className={styles.threeCol}>
                     <div>
                         <div className={styles.info}>Artist</div>

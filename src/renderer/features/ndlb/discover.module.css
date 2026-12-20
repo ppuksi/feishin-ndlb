@@ -1085,6 +1085,31 @@ button.albumCoverBox:not(:disabled) {
     text-transform: uppercase;
 }
 
+/* Collections: an owned year is a green "library" chip, a missing year a red "search" chip. */
+.chip-library,
+.chipLibrary {
+    padding: 3px 8px;
+    border: 1px solid rgba(96, 200, 120, 0.45);
+    border-radius: 999px;
+    background: rgba(96, 200, 120, 0.12);
+    color: #8fe3a3;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.chip-search,
+.chipSearch {
+    padding: 3px 8px;
+    border: 1px solid rgba(230, 96, 96, 0.45);
+    border-radius: 999px;
+    background: rgba(230, 96, 96, 0.12);
+    color: #f0a0a0;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
 .mix-row,
 .mixRow {
     display: flex;
