@@ -1,0 +1,278 @@
+import isElectron from 'is-electron';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+
+import { deriveBridgeUrl } from '/@/renderer/features/ndlb/bridge';
+import {
+    SettingOption,
+    SettingsSection,
+} from '/@/renderer/features/settings/components/settings-section';
+import { useCurrentServer } from '/@/renderer/store';
+import { Button } from '/@/shared/components/button/button';
+import { Group } from '/@/shared/components/group/group';
+import { Stack } from '/@/shared/components/stack/stack';
+import { Switch } from '/@/shared/components/switch/switch';
+import { TextInput } from '/@/shared/components/text-input/text-input';
+import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
+
+/**
+ * ndlb fork: settings screen for the ndlb bridge connection.
+ *
+ * The values live in Feishin's electron-store under the key `ndlb` (the same key the
+ * ndlb API client in features/ndlb/bridge.ts reads), with a localStorage mirror for the
+ * browser build. Saving here takes effect on the next request; no restart needed.
+ */
+
+const SETTINGS_KEY = 'ndlb';
+
+interface NdlbStoreConfig {
+    baseUrl?: string;
+    enabled?: boolean;
+    gigsApiBase?: string;
+    token?: string;
+}
+
+const normalizeUrl = (value: string) => value.trim().replace(/\/+$/, '');
+
+const readConfig = async (): Promise<NdlbStoreConfig> => {
+    if (isElectron() && window.api?.localSettings) {
+        try {
+            const stored = (await window.api.localSettings.get(
+                SETTINGS_KEY,
+            )) as NdlbStoreConfig | null;
+
+            if (stored && typeof stored === 'object') {
+                return stored;
+            }
+        } catch {
+            // fall through to the localStorage mirror
+        }
+    }
+
+    try {
+        return (JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? 'null') ??
+            {}) as NdlbStoreConfig;
+    } catch {
+        return {};
+    }
+};
+
+const writeConfig = (config: NdlbStoreConfig) => {
+    if (isElectron() && window.api?.localSettings) {
+        window.api.localSettings.set(SETTINGS_KEY, config as unknown as Record<string, unknown>);
+    }
+
+    try {
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(config));
+    } catch {
+        // storage unavailable: the electron store already has the value
+    }
+};
+
+const probeBridge = async (baseUrl: string): Promise<string> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+
+    try {
+        const res = await fetch(`${baseUrl}/status`, { signal: controller.signal });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+
+        return `Bridge answered HTTP ${res.status}`;
+    } catch (error) {
+        if ((error as Error).name === 'AbortError') {
+            throw new Error('timed out after 8 s');
+        }
+
+        throw error;
+    } finally {
+        window.clearTimeout(timer);
+    }
+};
+
+export const NdlbSettings = memo(() => {
+    const currentServer = useCurrentServer();
+    const [loaded, setLoaded] = useState(false);
+    const [enabled, setEnabled] = useState(true);
+    const [baseUrl, setBaseUrl] = useState('');
+    const [token, setToken] = useState('');
+    const [gigsApiBase, setGigsApiBase] = useState('');
+    const [dirty, setDirty] = useState(false);
+    const [testing, setTesting] = useState(false);
+    const [status, setStatus] = useState<null | string>(null);
+    const alive = useRef(true);
+
+    useEffect(() => {
+        alive.current = true;
+
+        readConfig().then((config) => {
+            if (!alive.current) return;
+            setEnabled(config.enabled !== false);
+            setBaseUrl(config.baseUrl ?? '');
+            setToken(config.token ?? '');
+            setGigsApiBase(config.gigsApiBase ?? '');
+            setLoaded(true);
+        });
+
+        return () => {
+            alive.current = false;
+        };
+    }, []);
+
+    const handleSave = useCallback(() => {
+        const config: NdlbStoreConfig = {
+            enabled,
+        };
+
+        const cleanBase = normalizeUrl(baseUrl);
+        const cleanToken = token.trim();
+        const cleanGigs = normalizeUrl(gigsApiBase);
+
+        if (cleanBase) config.baseUrl = cleanBase;
+        if (cleanToken) config.token = cleanToken;
+        if (cleanGigs) config.gigsApiBase = cleanGigs;
+
+        writeConfig(config);
+        setBaseUrl(cleanBase);
+        setGigsApiBase(cleanGigs);
+        setDirty(false);
+        toast.success({ message: 'ndlb settings saved' });
+    }, [baseUrl, enabled, gigsApiBase, token]);
+
+    const handleTest = useCallback(async () => {
+        const target = normalizeUrl(baseUrl) || deriveBridgeUrl(currentServer?.url) || '';
+
+        if (!target) {
+            toast.error({ message: 'No bridge URL and no server URL to derive one from' });
+            return;
+        }
+
+        setTesting(true);
+        setStatus(null);
+
+        try {
+            const reply = await probeBridge(target);
+            if (alive.current) setStatus(`${reply} (${target})`);
+        } catch (error) {
+            const message = (error as Error).message || String(error);
+            if (alive.current) setStatus(`Unreachable at ${target}: ${message}`);
+            toast.error({ message: `Bridge unreachable: ${message}` });
+        } finally {
+            if (alive.current) setTesting(false);
+        }
+    }, [baseUrl, currentServer?.url]);
+
+    const derivedHint = deriveBridgeUrl(currentServer?.url);
+
+    const options: SettingOption[] = [
+        {
+            control: (
+                <Switch
+                    checked={enabled}
+                    disabled={!loaded}
+                    onChange={(event) => {
+                        setEnabled(event.currentTarget.checked);
+                        setDirty(true);
+                    }}
+                />
+            ),
+            description:
+                'When off, the Discover, Top Lists, DJ Sets and Gigs pages are hidden and the client behaves like stock Feishin.',
+            title: 'Enable the ndlb layer',
+        },
+        {
+            control: (
+                <TextInput
+                    disabled={!loaded}
+                    onChange={(event) => {
+                        setBaseUrl(event.currentTarget.value);
+                        setDirty(true);
+                    }}
+                    placeholder={
+                        derivedHint
+                            ? `${derivedHint} (derived from server)`
+                            : 'http://your-bridge:8687'
+                    }
+                    value={baseUrl}
+                    width={360}
+                />
+            ),
+            description:
+                'Base URL of the ndlb bridge. Leave empty to derive the bridge on the music server host, port 8687.',
+            title: 'Bridge URL',
+        },
+        {
+            control: (
+                <TextInput
+                    autoComplete="off"
+                    disabled={!loaded}
+                    onChange={(event) => {
+                        setToken(event.currentTarget.value);
+                        setDirty(true);
+                    }}
+                    placeholder="the BRIDGE_TOKEN value"
+                    type="password"
+                    value={token}
+                    width={360}
+                />
+            ),
+            description:
+                'Sent as the X-NDLB-Token header on every request and fetch. Needed to request albums, artists or tracks.',
+            title: 'Bridge token',
+        },
+        {
+            control: (
+                <TextInput
+                    disabled={!loaded}
+                    onChange={(event) => {
+                        setGigsApiBase(event.currentTarget.value);
+                        setDirty(true);
+                    }}
+                    placeholder="http://your-gigs:8692"
+                    value={gigsApiBase}
+                    width={360}
+                />
+            ),
+            description:
+                'Optional. Base URL of the ndlb gigs service. Leave empty to hide the Gigs & Festivals page.',
+            title: 'Gigs API base',
+        },
+    ];
+
+    return (
+        <SettingsSection
+            extra={
+                <Stack gap="xs">
+                    <Group gap="xs">
+                        <Button
+                            disabled={!loaded || !dirty}
+                            onClick={handleSave}
+                            size="compact-sm"
+                            variant="filled"
+                        >
+                            Save
+                        </Button>
+                        <Button
+                            disabled={!loaded || testing}
+                            loading={testing}
+                            onClick={handleTest}
+                            size="compact-sm"
+                            variant="subtle"
+                        >
+                            Test connection
+                        </Button>
+                    </Group>
+                    {status && (
+                        <Text isMuted size="sm">
+                            {status}
+                        </Text>
+                    )}
+                </Stack>
+            }
+            options={options}
+            title="ndlb"
+        />
+    );
+});

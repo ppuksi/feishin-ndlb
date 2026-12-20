@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AdvancedTab } from '/@/renderer/features/settings/components/advanced/advanced-tab';
 import { GeneralTab } from '/@/renderer/features/settings/components/general/general-tab';
 import { HotkeysTab } from '/@/renderer/features/settings/components/hotkeys/hotkeys-tab';
+import { NdlbSettings } from '/@/renderer/features/settings/components/ndlb/ndlb-settings';
 import { PlaybackTab } from '/@/renderer/features/settings/components/playback/playback-tab';
 import { WindowTab } from '/@/renderer/features/settings/components/window/window-tab';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
@@ -34,6 +35,7 @@ export const SettingsContent = () => {
                             <Tabs.Tab value="window">{t('page.setting.windowTab')}</Tabs.Tab>
                         )}
                         <Tabs.Tab value="advanced">{t('page.setting.advanced')}</Tabs.Tab>
+                        <Tabs.Tab value="ndlb">ndlb</Tabs.Tab>
                     </Tabs.List>
                     <Tabs.Panel value="general">
                         <GeneralTab />
@@ -51,6 +53,9 @@ export const SettingsContent = () => {
                     )}
                     <Tabs.Panel value="advanced">
                         <AdvancedTab />
+                    </Tabs.Panel>
+                    <Tabs.Panel value="ndlb">
+                        <NdlbSettings />
                     </Tabs.Panel>
                 </Tabs>
             </ScrollArea>
