@@ -688,6 +688,30 @@ button.albumCoverBox:not(:disabled) {
     background: var(--theme-colors-border);
 }
 
+.upcoming-main,
+.upcomingMain {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--theme-spacing-sm);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.own-coll-row,
+.ownCollRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .upcoming-name,
 .upcomingName {
     font-weight: 500;
@@ -1083,6 +1107,31 @@ button.albumCoverBox:not(:disabled) {
     opacity: 0.65;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+}
+
+/* Discover columns: plain bold heading, no box background. */
+.col-title,
+.colTitle {
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.col-sub-title,
+.colSubTitle {
+    font-size: 0.82rem;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+/* Collection year dropdown options: green when the year is in the library, red when to search. */
+.opt-library,
+.optLibrary {
+    color: #8fe3a3;
+}
+
+.opt-search,
+.optSearch {
+    color: #f0a0a0;
 }
 
 /* Collections: an owned year is a green "library" chip, a missing year a red "search" chip. */

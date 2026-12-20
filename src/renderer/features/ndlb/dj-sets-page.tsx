@@ -36,6 +36,7 @@ import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
+import { Select } from '/@/shared/components/select/select';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
@@ -388,6 +389,7 @@ const DiscoverDjSetsPage = () => {
     }
 
     const year = new Date().getFullYear();
+    const customYears = Array.from({ length: 16 }, (_, i) => year - i);
     const scanPending = setsQuery.isLoading || setsQuery.data?.pending;
 
     const openAlbum = (albumId: string) =>
@@ -460,6 +462,13 @@ const DiscoverDjSetsPage = () => {
             saveTags({ ...myTags, [kind]: [...myTags[kind], label] });
         }
         setTagDraft((d) => ({ ...d, [kind]: '' }));
+    };
+
+    const removeTag = (kind: 'artists' | 'festivals' | 'shows', label: string) => {
+        saveTags({ ...myTags, [kind]: myTags[kind].filter((x) => x !== label) });
+        if (kind === 'artists') setSelArtists((prev) => prev.filter((x) => x !== label));
+        if (kind === 'shows') setSelShows((prev) => prev.filter((x) => x !== label));
+        if (kind === 'festivals') setSelFests((prev) => prev.filter((x) => x !== label));
     };
 
     const toggleSel = (list: string[], setList: (v: string[]) => void, label: string) =>
@@ -815,81 +824,113 @@ const DiscoverDjSetsPage = () => {
 
                             return (
                                 <div key={series.key}>
-                                    <div className={styles.info}>
+                                    <div className={styles.colSubTitle}>
                                         {series.label} {owned.size}/{years.length}
                                     </div>
-                                    <div className={styles.chipRow}>
-                                        {years.map((y) => {
+                                    <Select
+                                        data={years.map((y) => ({
+                                            label: owned.has(y)
+                                                ? `${y} · library`
+                                                : `${y} · search`,
+                                            value: String(y),
+                                        }))}
+                                        onChange={(value) => {
+                                            if (!value) {
+                                                return;
+                                            }
+                                            const y = Number(value);
                                             const hit = owned.get(y);
-                                            const active =
-                                                selYear === String(y) ||
-                                                (hit
-                                                    ? false
-                                                    : gapQuery?.label === `${series.label} ${y}`);
 
-                                            return hit ? (
-                                                <button
-                                                    className={styles.chipLibrary}
-                                                    key={y}
-                                                    onClick={() => openAlbum(hit.albumId)}
-                                                    title={`${y} · in your library — open ${prettyName(hit.name)}`}
-                                                    type="button"
+                                            if (hit) {
+                                                openAlbum(hit.albumId);
+                                            } else {
+                                                setGapQuery({
+                                                    label: `${series.label} ${y}`,
+                                                    query: series.query(y),
+                                                });
+                                            }
+                                        }}
+                                        placeholder="year…"
+                                        renderOption={({ option }) => {
+                                            const hit = owned.get(Number(option.value));
+
+                                            return (
+                                                <span
+                                                    className={
+                                                        hit ? styles.optLibrary : styles.optSearch
+                                                    }
                                                 >
-                                                    {y} library
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    className={`${styles.chipSearch} ${active ? styles.chipActive : ''}`}
-                                                    key={y}
-                                                    onClick={() => {
-                                                        setGapQuery(
-                                                            gapQuery?.label ===
-                                                                `${series.label} ${y}`
-                                                                ? null
-                                                                : {
-                                                                      label: `${series.label} ${y}`,
-                                                                      query: series.query(y),
-                                                                  },
-                                                        );
-                                                    }}
-                                                    title={`${y} missing — search ${series.query(y)}`}
-                                                    type="button"
-                                                >
-                                                    {y} search
-                                                </button>
+                                                    {option.label}
+                                                </span>
                                             );
-                                        })}
-                                    </div>
+                                        }}
+                                        size="xs"
+                                        value={selYear}
+                                        width={170}
+                                    />
                                 </div>
                             );
                         })}
                         {ownColls.length > 0 ? (
-                            <div className={styles.chipRow}>
+                            <div>
                                 {ownColls.map((c) => (
-                                    <button
-                                        className={
-                                            gapQuery?.label === c.label
-                                                ? styles.chipActive
-                                                : styles.chip
-                                        }
-                                        key={c.label}
-                                        onClick={() => {
-                                            setGapQuery(
-                                                gapQuery?.label === c.label
-                                                    ? null
-                                                    : { label: c.label, query: c.query },
-                                            );
-                                        }}
-                                        onDoubleClick={() =>
-                                            saveCollections(
-                                                ownColls.filter((x) => x.label !== c.label),
-                                            )
-                                        }
-                                        title={`Search ${c.query} (double-click removes)`}
-                                        type="button"
-                                    >
-                                        {c.label}
-                                    </button>
+                                    <div className={styles.ownCollRow} key={c.label}>
+                                        <span className={styles.tagWrap}>
+                                            <button
+                                                className={
+                                                    gapQuery?.label === c.label
+                                                        ? styles.chipActive
+                                                        : styles.chip
+                                                }
+                                                onClick={() => {
+                                                    setGapQuery(
+                                                        gapQuery?.label === c.label
+                                                            ? null
+                                                            : { label: c.label, query: c.query },
+                                                    );
+                                                }}
+                                                title={`Search ${c.query}`}
+                                                type="button"
+                                            >
+                                                {c.label}
+                                            </button>
+                                            <button
+                                                className={styles.tagStar}
+                                                onClick={() =>
+                                                    saveCollections(
+                                                        ownColls.filter((x) => x.label !== c.label),
+                                                    )
+                                                }
+                                                title="Remove this collection"
+                                                type="button"
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                        <Select
+                                            data={customYears.map((y) => ({
+                                                label: `${y} · search`,
+                                                value: String(y),
+                                            }))}
+                                            onChange={(value) => {
+                                                if (!value) {
+                                                    return;
+                                                }
+                                                setGapQuery({
+                                                    label: `${c.label} ${value}`,
+                                                    query: `${c.query} ${value}`,
+                                                });
+                                            }}
+                                            placeholder="year…"
+                                            size="xs"
+                                            value={
+                                                gapQuery?.label.startsWith(`${c.label} `)
+                                                    ? gapQuery.label.slice(c.label.length + 1)
+                                                    : null
+                                            }
+                                            width={120}
+                                        />
+                                    </div>
                                 ))}
                             </div>
                         ) : null}
@@ -916,18 +957,29 @@ const DiscoverDjSetsPage = () => {
                             <span>Upcoming weekly shows</span>
                         </div>
                         {showRows.map((r) => (
-                            <button
-                                className={styles.upcomingRow}
-                                key={`up-s-${r.label}`}
-                                onClick={() => pickShow(r.label)}
-                                title="Add this show to Discover and search"
-                                type="button"
-                            >
-                                <span className={styles.upcomingName}>{r.label}</span>
-                                {r.meta ? (
-                                    <span className={styles.upcomingMeta}>{r.meta}</span>
+                            <div className={styles.upcomingRow} key={`up-s-${r.label}`}>
+                                <button
+                                    className={styles.upcomingMain}
+                                    onClick={() => pickShow(r.label)}
+                                    title="Add this show to Discover and search"
+                                    type="button"
+                                >
+                                    <span className={styles.upcomingName}>{r.label}</span>
+                                    {r.meta ? (
+                                        <span className={styles.upcomingMeta}>{r.meta}</span>
+                                    ) : null}
+                                </button>
+                                {myTags.shows.includes(r.label) ? (
+                                    <button
+                                        className={styles.tagStar}
+                                        onClick={() => removeTag('shows', r.label)}
+                                        title="Remove this show tag"
+                                        type="button"
+                                    >
+                                        ×
+                                    </button>
                                 ) : null}
-                            </button>
+                            </div>
                         ))}
                         {showsQuery.data?.pending ? (
                             <div className={styles.info}>
@@ -959,18 +1011,31 @@ const DiscoverDjSetsPage = () => {
                             <span>Upcoming festivals</span>
                         </div>
                         {festTags.map((label) => (
-                            <button
-                                className={styles.upcomingRow}
-                                key={`up-f-${label}`}
-                                onClick={() => pickFest(label)}
-                                title="Add this festival to Discover and search"
-                                type="button"
-                            >
-                                <span className={styles.upcomingName}>{label}</span>
-                                {festDate(label) ? (
-                                    <span className={styles.upcomingMeta}>{festDate(label)}</span>
+                            <div className={styles.upcomingRow} key={`up-f-${label}`}>
+                                <button
+                                    className={styles.upcomingMain}
+                                    onClick={() => pickFest(label)}
+                                    title="Add this festival to Discover and search"
+                                    type="button"
+                                >
+                                    <span className={styles.upcomingName}>{label}</span>
+                                    {festDate(label) ? (
+                                        <span className={styles.upcomingMeta}>
+                                            {festDate(label)}
+                                        </span>
+                                    ) : null}
+                                </button>
+                                {myTags.festivals.includes(label) ? (
+                                    <button
+                                        className={styles.tagStar}
+                                        onClick={() => removeTag('festivals', label)}
+                                        title="Remove this festival tag"
+                                        type="button"
+                                    >
+                                        ×
+                                    </button>
                                 ) : null}
-                            </button>
+                            </div>
                         ))}
                         <div className={styles.artistLookup}>
                             <TextInput
@@ -1025,28 +1090,40 @@ const DiscoverDjSetsPage = () => {
                 </div>
                 <div className={styles.threeCol}>
                     <div>
-                        <div className={styles.info}>Artist</div>
+                        <div className={styles.colTitle}>Artist</div>
                         {artistTags.length > 0 ? (
                             <div className={styles.chipRow}>
                                 {artistTags.map((label) => {
                                     const from = adjItems.find((a) => a.name === label)?.from;
+                                    const custom = myTags.artists.includes(label);
 
                                     return (
-                                        <button
-                                            className={
-                                                selArtists.includes(label)
-                                                    ? styles.chipActive
-                                                    : styles.chip
-                                            }
-                                            key={`a-${label}`}
-                                            onClick={() =>
-                                                toggleSel(selArtists, setSelArtists, label)
-                                            }
-                                            title={from ? `Next to ${from}` : label}
-                                            type="button"
-                                        >
-                                            {label}
-                                        </button>
+                                        <span className={styles.tagWrap} key={`a-${label}`}>
+                                            <button
+                                                className={
+                                                    selArtists.includes(label)
+                                                        ? styles.chipActive
+                                                        : styles.chip
+                                                }
+                                                onClick={() =>
+                                                    toggleSel(selArtists, setSelArtists, label)
+                                                }
+                                                title={from ? `Next to ${from}` : label}
+                                                type="button"
+                                            >
+                                                {label}
+                                            </button>
+                                            {custom ? (
+                                                <button
+                                                    className={styles.tagStar}
+                                                    onClick={() => removeTag('artists', label)}
+                                                    title="Remove this tag"
+                                                    type="button"
+                                                >
+                                                    ×
+                                                </button>
+                                            ) : null}
+                                        </span>
                                     );
                                 })}
                             </div>
@@ -1079,7 +1156,7 @@ const DiscoverDjSetsPage = () => {
                         </div>
                     </div>
                     <div>
-                        <div className={styles.info}>Weekly shows</div>
+                        <div className={styles.colTitle}>Weekly shows</div>
                         <div className={styles.chipRow}>
                             {showTags.map((label) => (
                                 <span className={styles.tagWrap} key={`s-${label}`}>
@@ -1106,6 +1183,16 @@ const DiscoverDjSetsPage = () => {
                                     >
                                         {followed.includes(label) ? '★' : '☆'}
                                     </button>
+                                    {myTags.shows.includes(label) ? (
+                                        <button
+                                            className={styles.tagStar}
+                                            onClick={() => removeTag('shows', label)}
+                                            title="Remove this tag"
+                                            type="button"
+                                        >
+                                            ×
+                                        </button>
+                                    ) : null}
                                 </span>
                             ))}
                         </div>
@@ -1133,19 +1220,32 @@ const DiscoverDjSetsPage = () => {
                         </div>
                     </div>
                     <div>
-                        <div className={styles.info}>Festival</div>
+                        <div className={styles.colTitle}>Festival</div>
                         <div className={styles.chipRow}>
                             {festTags.map((label) => (
-                                <button
-                                    className={
-                                        selFests.includes(label) ? styles.chipActive : styles.chip
-                                    }
-                                    key={`f-${label}`}
-                                    onClick={() => toggleSel(selFests, setSelFests, label)}
-                                    type="button"
-                                >
-                                    {label}
-                                </button>
+                                <span className={styles.tagWrap} key={`f-${label}`}>
+                                    <button
+                                        className={
+                                            selFests.includes(label)
+                                                ? styles.chipActive
+                                                : styles.chip
+                                        }
+                                        onClick={() => toggleSel(selFests, setSelFests, label)}
+                                        type="button"
+                                    >
+                                        {label}
+                                    </button>
+                                    {myTags.festivals.includes(label) ? (
+                                        <button
+                                            className={styles.tagStar}
+                                            onClick={() => removeTag('festivals', label)}
+                                            title="Remove this tag"
+                                            type="button"
+                                        >
+                                            ×
+                                        </button>
+                                    ) : null}
+                                </span>
                             ))}
                         </div>
                         <div className={styles.artistLookup}>
