@@ -8,7 +8,7 @@
  * ON SALE SOON · CLUB NIGHTS & CONCERTS list · in-app event detail (title click) with Add to calendar.
  * Facets live in the URL (?when=&where=&sort=&match=1&q=) so Back from a detail keeps the view.
  */
-import { useQuery } from '@tanstack/react-query';
+import { type InfiniteData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
@@ -20,6 +20,7 @@ import {
     type GigEvent,
     gigsIcsUrl,
     type GigsQuery,
+    type GigsResponse,
     loadGigsBase,
 } from '/@/renderer/features/ndlb/bridge';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
@@ -30,6 +31,9 @@ import { TextInput } from '/@/shared/components/text-input/text-input';
 type SortKey = 'date' | 'distance' | 'match';
 type WhenKey = '3m' | 'all' | 'month' | 'week';
 type WhereKey = 'fi' | 'nearby' | 'nordics' | 'travel';
+
+/** Page size for the events list (the gigs API caps `limit` at 200; tested again 2026-12-20). */
+const GIGS_PAGE = 150;
 
 const WHEN: Array<[WhenKey, string, number]> = [
     ['week', 'This week', 7],
@@ -100,7 +104,9 @@ const DiscoverGigsPage = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const [base, setBase] = useState<string | undefined>(undefined);
-    const [detailId, setDetailId] = useState<null | string>(null);
+    // The open event lives in the URL (`?event=<id>`), so the browser Back button closes the
+    // detail instead of leaving the page (it was component state before 2026-12-20).
+    const detailId = searchParams.get('event');
     const [term, setTerm] = useState(searchParams.get('q') || '');
     const deferredTerm = useDebounced(term, 350);
 
@@ -146,7 +152,6 @@ const DiscoverGigsPage = () => {
         const today = new Date();
         const q: GigsQuery = {
             from: isoDate(today),
-            limit: 200,
             sort,
             to: isoDate(new Date(today.getTime() + days * 86400000)),
         };
@@ -172,11 +177,31 @@ const DiscoverGigsPage = () => {
         return q;
     }, [deferredTerm, matchOnly, sort, when, where]);
 
-    const gigsQuery = useQuery({
+    const gigsQuery = useInfiniteQuery<
+        GigsResponse,
+        Error,
+        InfiniteData<GigsResponse>,
+        readonly unknown[],
+        number
+    >({
         enabled: !!base,
-        queryFn: ({ signal }) => fetchGigs(base as string, query, { signal }),
+        // The gigs API caps `limit` at 200 (asked 400, got 200): walk the rest with offset so the
+        // list can reach `total` (752 events, the page used to show 150 of them and no more).
+        getNextPageParam: (last, all) => {
+            const fetched = all.reduce((n, p) => n + (p.events?.length ?? 0), 0);
+            const got = last.events?.length ?? 0;
+
+            return got >= GIGS_PAGE && fetched < (last.total ?? 0) ? fetched : undefined;
+        },
+        initialPageParam: 0,
+        queryFn: ({ pageParam, signal }) =>
+            fetchGigs(
+                base as string,
+                { ...query, limit: GIGS_PAGE, offset: pageParam },
+                { signal },
+            ),
         queryKey: ['ndlb', 'gigs', base, query],
-        refetchInterval: (q) => (q.state.data?.pending ? 5000 : false),
+        refetchInterval: (q) => (q.state.data?.pages?.[0]?.pending ? 5000 : false),
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
@@ -189,8 +214,11 @@ const DiscoverGigsPage = () => {
         staleTime: 5 * 60 * 1000,
     });
 
-    const data = gigsQuery.data;
-    const events = useMemo(() => data?.events ?? [], [data]);
+    const data = gigsQuery.data?.pages?.[0];
+    const events = useMemo(
+        () => (gigsQuery.data?.pages ?? []).flatMap((p) => p.events ?? []),
+        [gigsQuery.data?.pages],
+    );
     const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
 
     const stats = useMemo(() => {
@@ -243,7 +271,7 @@ const DiscoverGigsPage = () => {
             <div className={styles.gigBody}>
                 <button
                     className={`${styles.gigTitle} ${styles.textLink}`}
-                    onClick={() => setDetailId(e.id)}
+                    onClick={() => setParam('event', e.id)}
                     title={e.title}
                     type="button"
                 >
@@ -352,7 +380,7 @@ const DiscoverGigsPage = () => {
                     <div className={styles.heading}>
                         <button
                             className={styles.textLink}
-                            onClick={() => setDetailId(null)}
+                            onClick={() => setParam('event', null, { replace: true })}
                             type="button"
                         >
                             ‹ Back
@@ -658,7 +686,7 @@ const DiscoverGigsPage = () => {
                                     <div className={styles.festivalCard} key={`f-${e.id}`}>
                                         <button
                                             className={`${styles.gigTitle} ${styles.textLink}`}
-                                            onClick={() => setDetailId(e.id)}
+                                            onClick={() => setParam('event', e.id)}
                                             title={e.title}
                                             type="button"
                                         >
@@ -727,6 +755,22 @@ const DiscoverGigsPage = () => {
                             Club nights &amp; concerts — the list ({events.length} of {stats.total})
                         </div>
                         {events.map((e) => row(e, e.id))}
+                        {gigsQuery.hasNextPage ? (
+                            <div className={styles.gigLinks}>
+                                <button
+                                    className={styles.textLink}
+                                    disabled={gigsQuery.isFetchingNextPage}
+                                    onClick={() => {
+                                        void gigsQuery.fetchNextPage();
+                                    }}
+                                    type="button"
+                                >
+                                    {gigsQuery.isFetchingNextPage
+                                        ? 'Loading…'
+                                        : `Show more (${events.length} of ${stats.total})`}
+                                </button>
+                            </div>
+                        ) : null}
                     </div>
                 </>
             )}
