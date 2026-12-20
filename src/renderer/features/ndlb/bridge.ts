@@ -728,7 +728,7 @@ export const fetchMixes = async (
     opts?: {
         perSource?: number;
         signal?: AbortSignal;
-        source?: 'mixcloud' | 'mixed' | 'podcast' | 'soundcloud' | 'youtube';
+        source?: 'itunes' | 'mixcloud' | 'mixed' | 'podcast' | 'soundcloud' | 'youtube';
         sources?: string;
     },
 ): Promise<MixesResponse> => {

@@ -447,9 +447,11 @@ export const MixesSection = ({
                                                             ? `Downloading… ${job.message}`
                                                             : 'Downloading…'}
                                                     </span>
-                                                ) : mix.source === 'podcast' ? (
-                                                    // podcast rows carry a direct audio URL; mixlane cannot
-                                                    // fetch them, so the row offers the episode instead
+                                                ) : mix.source === 'podcast' ||
+                                                  mix.source === 'itunes' ? (
+                                                    // podcast / Apple Podcasts rows carry a direct audio
+                                                    // URL; mixlane cannot fetch them, so the row offers
+                                                    // the episode instead
                                                     mix.audioUrl ? (
                                                         <a
                                                             className={styles.textLink}
