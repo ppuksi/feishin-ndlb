@@ -30,6 +30,28 @@ export interface TracklistState {
     state: 'done' | 'error' | 'loading';
 }
 
+/** 1001Tracklists text arrives HTML-escaped, sometimes with ALL-CAPS entity names
+ * ("TI&EUML;STO"): decode classic entities, then retry the named ones lowercased. */
+const decodeEntities = (value: string): string => {
+    if (!value || !value.includes('&')) {
+        return value;
+    }
+    const el = document.createElement('textarea');
+    el.innerHTML = value;
+    const out = el.value;
+
+    if (!/&[A-Z][A-Za-z0-9]{1,8};/.test(out)) {
+        return out;
+    }
+
+    return out.replace(/&([A-Z][A-Za-z0-9]{1,8});/g, (match, name: string) => {
+        el.innerHTML = `&${name.toLowerCase()};`;
+        const decoded = el.value;
+
+        return decoded === `&${name.toLowerCase()};` ? match : decoded;
+    });
+};
+
 export const TracklistPanel = ({ state }: { state: TracklistState }) => {
     const server = useCurrentServer();
     const navigate = useNavigate();
@@ -137,7 +159,7 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
                       ? '1001Tracklists'
                       : 'from the video description'}
                 {data?.title && source === '1001tracklists' ? (
-                    <span className={styles.info}> · {data.title}</span>
+                    <span className={styles.info}> · {decodeEntities(data.title)}</span>
                 ) : null}
                 {data?.url ? (
                     <>
@@ -155,8 +177,8 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
             </div>
             <div className={styles.tracklistRows}>
                 {lines.map((line, idx) => {
-                    const artist = (line.artist || '').trim();
-                    const title = (line.title || '').trim();
+                    const artist = decodeEntities((line.artist || '').trim());
+                    const title = decodeEntities((line.title || '').trim());
                     const rowKey = `${line.n ?? line.time ?? idx}|${artist}|${title}`;
                     const row: TrackRowData = {
                         album: line.album,
