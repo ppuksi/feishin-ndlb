@@ -719,13 +719,25 @@ export const fetchMixes = async (
     target: BridgeTarget,
     q: string,
     limit = 12,
-    opts?: { signal?: AbortSignal; source?: 'mixcloud' | 'soundcloud' | 'youtube' },
+    opts?: {
+        perSource?: number;
+        signal?: AbortSignal;
+        source?: 'mixcloud' | 'mixed' | 'podcast' | 'soundcloud' | 'youtube';
+        sources?: string;
+    },
 ): Promise<MixesResponse> => {
     const params = new URLSearchParams({
         limit: String(limit),
         q,
         source: opts?.source || 'youtube',
     });
+
+    if (opts?.sources) {
+        params.set('sources', opts.sources);
+    }
+    if (opts?.perSource) {
+        params.set('perSource', String(opts.perSource));
+    }
 
     const res = await fetch(`${target.baseUrl}/mixes?${params.toString()}`, {
         headers: authHeaders(target),

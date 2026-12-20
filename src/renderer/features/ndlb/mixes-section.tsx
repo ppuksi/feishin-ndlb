@@ -28,10 +28,18 @@ import {
     sortMixes,
     splitColumns,
 } from '/@/renderer/features/ndlb/mix-utils';
+import {
+    MIX_SOURCES,
+    type MixSourceName,
+    readMixedBag,
+    readMixSource,
+    writeMixSource,
+} from '/@/renderer/features/ndlb/mixed-bag';
 import { TracklistPanel, type TracklistState } from '/@/renderer/features/ndlb/tracklist-panel';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
+import { Select } from '/@/shared/components/select/select';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const MIX_PAGE = 8;
@@ -54,8 +62,6 @@ type MixJobState = {
     state: 'done' | 'error' | 'idle' | 'running';
 };
 
-type MixSource = 'mixcloud' | 'soundcloud' | 'youtube';
-
 export const MixesSection = ({
     artist,
     defaultSort = 'top',
@@ -67,7 +73,8 @@ export const MixesSection = ({
     const serverId = server?.id;
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
-    const [mixSource, setMixSource] = useState<MixSource>('youtube');
+    const [mixSource, setMixSource] = useState<MixSourceName>(() => readMixSource());
+    const [bag] = useState(() => readMixedBag());
     const [mixSort, setMixSort] = useState<MixSort>(defaultSort);
     const [mixLimit, setMixLimit] = useState(MIX_PAGE);
     const [mixJobs, setMixJobs] = useState<Record<string, MixJobState>>({});
@@ -99,8 +106,22 @@ export const MixesSection = ({
     const mixesQuery = useQuery({
         enabled: !!target && !!query,
         queryFn: ({ signal }) =>
-            fetchMixes(target as BridgeTarget, query, mixLimit, { signal, source: mixSource }),
-        queryKey: ['ndlb', 'mixes', target?.baseUrl, query, mixSource, mixLimit],
+            fetchMixes(target as BridgeTarget, query, mixLimit, {
+                perSource: mixSource === 'mixed' ? bag.perSource : undefined,
+                signal,
+                source: mixSource,
+                sources: mixSource === 'mixed' ? bag.engines.join(',') : undefined,
+            }),
+        queryKey: [
+            'ndlb',
+            'mixes',
+            target?.baseUrl,
+            query,
+            mixSource,
+            mixSource === 'mixed' ? bag.engines.join(',') : '',
+            mixSource === 'mixed' ? bag.perSource : 0,
+            mixLimit,
+        ],
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
@@ -278,23 +299,20 @@ export const MixesSection = ({
             <div className={styles.sectionTitle}>
                 <span>{heading}</span>
                 <div className={styles.mixActions}>
-                    {(['youtube', 'mixcloud', 'soundcloud'] as const).map((src) => (
-                        <button
-                            className={mixSource === src ? styles.chipActive : styles.chip}
-                            key={src}
-                            onClick={() => {
-                                setMixSource(src);
-                                setMixLimit(MIX_PAGE);
-                            }}
-                            type="button"
-                        >
-                            {src === 'youtube'
-                                ? 'YouTube'
-                                : src === 'mixcloud'
-                                  ? 'Mixcloud'
-                                  : 'SoundCloud'}
-                        </button>
-                    ))}
+                    <Select
+                        data={MIX_SOURCES.map((s) => ({ label: s.label, value: s.id }))}
+                        onChange={(value) => {
+                            if (!value) {
+                                return;
+                            }
+                            setMixSource(value as MixSourceName);
+                            writeMixSource(value as MixSourceName);
+                            setMixLimit(MIX_PAGE);
+                        }}
+                        size="xs"
+                        value={mixSource}
+                        width={140}
+                    />
                 </div>
             </div>
 

@@ -2,6 +2,12 @@ import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { deriveBridgeUrl } from '/@/renderer/features/ndlb/bridge';
+import {
+    MIX_ENGINES,
+    type MixedBag,
+    readMixedBag,
+    writeMixedBag,
+} from '/@/renderer/features/ndlb/mixed-bag';
 import { type TagKind, type TagLists, TagListsEditor } from '/@/renderer/features/ndlb/tag-manager';
 import {
     SettingOption,
@@ -9,7 +15,9 @@ import {
 } from '/@/renderer/features/settings/components/settings-section';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
+import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
+import { Select } from '/@/shared/components/select/select';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -186,6 +194,12 @@ export const NdlbSettings = memo(() => {
     };
 
     const [tags, setTags] = useState<TagLists>(() => readTagLists());
+    const [bag, setBag] = useState<MixedBag>(() => readMixedBag());
+
+    const setBagValue = (next: MixedBag) => {
+        setBag(next);
+        writeMixedBag(next);
+    };
 
     const writeTags = (next: TagLists) => {
         setTags(next);
@@ -301,6 +315,46 @@ export const NdlbSettings = memo(() => {
             description:
                 'Optional. Base URL of the ndlb gigs service. Leave empty to hide the Gigs & Festivals page.',
             title: 'Gigs API base',
+        },
+        {
+            control: (
+                <Stack gap="xs">
+                    <Group gap="xs">
+                        {MIX_ENGINES.map((e) => (
+                            <Checkbox
+                                checked={bag.engines.includes(e.id)}
+                                key={e.id}
+                                label={e.label}
+                                onChange={(ev) => {
+                                    const on = ev.currentTarget.checked;
+
+                                    setBagValue({
+                                        ...bag,
+                                        engines: on
+                                            ? [...bag.engines, e.id]
+                                            : bag.engines.filter((x) => x !== e.id),
+                                    });
+                                }}
+                            />
+                        ))}
+                    </Group>
+                    <Group gap="xs">
+                        <span>Top per engine</span>
+                        <Select
+                            data={['2', '4', '6', '8'].map((v) => ({ label: v, value: v }))}
+                            onChange={(value) =>
+                                value && setBagValue({ ...bag, perSource: Number(value) })
+                            }
+                            size="xs"
+                            value={String(bag.perSource)}
+                            width={80}
+                        />
+                    </Group>
+                </Stack>
+            ),
+            description:
+                'Engines the "Mixed bag" mix source asks; the bridge fuses their top N by reciprocal rank fusion.',
+            title: 'Mixed bag engines',
         },
         {
             control: <TagListsEditor lists={tags} onAdd={tagAdd} onRemove={tagRemove} />,
