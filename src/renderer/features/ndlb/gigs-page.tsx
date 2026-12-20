@@ -23,14 +23,16 @@ import {
     type GigsResponse,
     loadGigsBase,
 } from '/@/renderer/features/ndlb/bridge';
+import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
+import { Select } from '/@/shared/components/select/select';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 
 type SortKey = 'date' | 'distance' | 'match';
 type ViewKey = 'cal' | 'list';
-type WhenKey = '3m' | 'all' | 'month' | 'week';
+type WhenKey = '3m' | 'all' | 'month' | 'week' | 'weekend';
 type WhereKey = 'fi' | 'nearby' | 'nordics' | 'travel';
 
 /** Page size for the events list (the gigs API caps `limit` at 200; tested again 2026-12-20). */
@@ -38,6 +40,7 @@ const GIGS_PAGE = 150;
 
 const WHEN: Array<[WhenKey, string, number]> = [
     ['week', 'This week', 7],
+    ['weekend', 'This weekend', 0],
     ['month', 'This month', 30],
     ['3m', 'Next 3 months', 90],
     ['all', 'All upcoming', 365],
@@ -183,6 +186,13 @@ const DiscoverGigsPage = () => {
             sort,
             to: isoDate(new Date(today.getTime() + days * 86400000)),
         };
+
+        if (when === 'weekend') {
+            // through the end of the coming Sunday (Mon=0 … Sun=6)
+            const dow = (today.getDay() + 6) % 7;
+            const toSunday = (6 - dow + 7) % 7;
+            q.to = isoDate(new Date(today.getTime() + (toSunday + 1) * 86400000));
+        }
 
         if (view === 'cal') {
             // calendar mode asks for the month on screen (+ the first week of the next one)
@@ -769,9 +779,7 @@ const DiscoverGigsPage = () => {
             <div className={styles.header}>
                 <div className={styles.heading}>
                     <span className={styles.title}>Gigs &amp; Festivals</span>
-                    <span className={styles.seed}>
-                        {data?.home?.label ? `nearby = ${data.home.label}` : ''}
-                    </span>
+                    <span className={styles.seed}>{data?.home?.label ? data.home.label : ''}</span>
                 </div>
             </div>
 
@@ -818,72 +826,81 @@ const DiscoverGigsPage = () => {
                 </div>
             ) : null}
 
-            <div className={styles.chipRow}>
-                {WHEN.map(([key, label]) => (
-                    <button
-                        className={when === key ? styles.chipActive : styles.chip}
-                        key={key}
-                        onClick={() => setParam('when', key === '3m' ? null : key)}
-                        type="button"
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-
-            <div className={styles.chipRow}>
-                {WHERE.map(([key, label]) => (
-                    <button
-                        className={where === key ? styles.chipActive : styles.chip}
-                        key={key}
-                        onClick={() => setParam('where', key === 'travel' ? null : key)}
-                        type="button"
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-
-            <div className={styles.chipRow}>
-                {VIEWS.map(([key, label]) => (
-                    <button
-                        className={view === key ? styles.chipActive : styles.chip}
-                        key={key}
-                        onClick={() => setParam('view', key === 'list' ? null : key)}
-                        type="button"
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-
-            <div className={styles.chipRow}>
-                {SORTS.map(([key, label]) => (
-                    <button
-                        className={sort === key ? styles.chipActive : styles.chip}
-                        key={key}
-                        onClick={() => setParam('sort', key === 'date' ? null : key)}
-                        type="button"
-                    >
-                        {label}
-                    </button>
-                ))}
-                <button
-                    className={matchOnly ? styles.chipActive : styles.chip}
-                    onClick={() => setParam('match', matchOnly ? null : '1')}
-                    type="button"
-                >
-                    only with a library match
-                </button>
-                <TextInput
-                    miw={220}
-                    onChange={(e) => {
-                        setTerm(e.currentTarget.value);
-                        setParam('q', e.currentTarget.value || null, { replace: true });
-                    }}
-                    placeholder="filter: artist, venue, city…"
-                    value={term}
-                />
+            <div className={styles.filterRow}>
+                <div className={styles.filterField}>
+                    <span className={styles.filterLabel}>When</span>
+                    <Select
+                        data={WHEN.map(([key, label]) => ({ label, value: key }))}
+                        onChange={(value) =>
+                            setParam('when', !value || value === '3m' ? null : value)
+                        }
+                        size="xs"
+                        value={when}
+                        width={150}
+                    />
+                </div>
+                <div className={styles.filterField}>
+                    <span className={styles.filterLabel}>Where</span>
+                    <Select
+                        data={WHERE.map(([key, label]) => ({ label, value: key }))}
+                        onChange={(value) =>
+                            setParam('where', !value || value === 'travel' ? null : value)
+                        }
+                        size="xs"
+                        value={where}
+                        width={150}
+                    />
+                </div>
+                <div className={styles.filterField}>
+                    <span className={styles.filterLabel}>Sort</span>
+                    <Select
+                        data={SORTS.map(([key, label]) => ({ label, value: key }))}
+                        onChange={(value) =>
+                            setParam('sort', !value || value === 'date' ? null : value)
+                        }
+                        size="xs"
+                        value={sort}
+                        width={120}
+                    />
+                </div>
+                <div className={styles.filterField}>
+                    <span className={styles.filterLabel}>View</span>
+                    <Select
+                        data={VIEWS.map(([key, label]) => ({ label, value: key }))}
+                        onChange={(value) =>
+                            setParam('view', !value || value === 'list' ? null : value)
+                        }
+                        size="xs"
+                        value={view}
+                        width={120}
+                    />
+                </div>
+                <div className={styles.filterField}>
+                    <span className={styles.filterLabel}>Library match</span>
+                    <Select
+                        data={[
+                            { label: 'Any event', value: 'any' },
+                            { label: 'Only with a library match', value: 'match' },
+                        ]}
+                        onChange={(value) => setParam('match', value === 'match' ? '1' : null)}
+                        size="xs"
+                        value={matchOnly ? 'match' : 'any'}
+                        width={170}
+                    />
+                </div>
+                <div className={styles.filterField}>
+                    <span className={styles.filterLabel}>Filter</span>
+                    <TextInput
+                        miw={220}
+                        onChange={(e) => {
+                            setTerm(e.currentTarget.value);
+                            setParam('q', e.currentTarget.value || null, { replace: true });
+                        }}
+                        placeholder="artist, venue, city…"
+                        size="xs"
+                        value={term}
+                    />
+                </div>
             </div>
 
             {gigsQuery.isLoading ? (
@@ -919,7 +936,11 @@ const DiscoverGigsPage = () => {
                             <div className={styles.sectionTitle}>
                                 Soon — the next {soon.length} events
                             </div>
-                            {soon.map((e) => row(e, e.id))}
+                            <div className={styles.twoCol}>
+                                {splitColumns(soon).map((col, ci) => (
+                                    <div key={`sooncol-${ci}`}>{col.map((e) => row(e, e.id))}</div>
+                                ))}
+                            </div>
                         </div>
                     ) : null}
 
@@ -1001,7 +1022,13 @@ const DiscoverGigsPage = () => {
                             <div className={styles.sectionTitle}>
                                 On sale soon — announced, ticket window opens later
                             </div>
-                            {onSaleSoon.map((e) => row(e, `sale-${e.id}`))}
+                            <div className={styles.twoCol}>
+                                {splitColumns(onSaleSoon).map((col, ci) => (
+                                    <div key={`salecol-${ci}`}>
+                                        {col.map((e) => row(e, `sale-${e.id}`))}
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     ) : null}
 
@@ -1009,7 +1036,11 @@ const DiscoverGigsPage = () => {
                         <div className={styles.sectionTitle}>
                             Club nights &amp; concerts — the list ({events.length} of {stats.total})
                         </div>
-                        {events.map((e) => row(e, e.id))}
+                        <div className={styles.twoCol}>
+                            {splitColumns(events).map((col, ci) => (
+                                <div key={`gigcol-${ci}`}>{col.map((e) => row(e, e.id))}</div>
+                            ))}
+                        </div>
                         {gigsQuery.hasNextPage ? (
                             <div className={styles.gigLinks}>
                                 <button

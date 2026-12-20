@@ -961,6 +961,75 @@ button.albumCoverBox:not(:disabled) {
     }
 }
 
+/* Three parallel columns for the DJ Sets Discover tag rows (Artist | Weekly shows | Festival). */
+.threeCol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--theme-spacing-md);
+    align-items: start;
+    min-width: 0;
+}
+
+.threeCol > * {
+    min-width: 0;
+}
+
+@media (max-width: 1100px) {
+    .threeCol {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* A weekly-show chip with its follow star beside it. */
+.tag-wrap,
+.tagWrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.tag-star,
+.tagStar {
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    cursor: pointer;
+    color: var(--theme-colors-foreground);
+    opacity: 0.7;
+    font-size: 0.9em;
+    line-height: 1;
+}
+
+.tag-star:hover,
+.tagStar:hover {
+    opacity: 1;
+}
+
+/* Gigs page: one compact row of dropdown filters instead of four chip rows. */
+.filter-row,
+.filterRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-md);
+    align-items: flex-end;
+}
+
+.filter-field,
+.filterField {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.filter-label,
+.filterLabel {
+    font-size: 0.75em;
+    opacity: 0.65;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
 .mix-row,
 .mixRow {
     display: flex;

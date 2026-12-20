@@ -148,7 +148,20 @@ const DiscoverDjSetsPage = () => {
     const [gapQuery, setGapQuery] = useState<null | { label: string; query: string }>(null);
     const [incoming, setIncoming] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
-    const [adjTerm, setAdjTerm] = useState('');
+    const [selArtists, setSelArtists] = useState<string[]>([]);
+    const [selShows, setSelShows] = useState<string[]>([]);
+    const [selFests, setSelFests] = useState<string[]>([]);
+    const [myTags, setMyTags] = useState<{
+        artists: string[];
+        festivals: string[];
+        shows: string[];
+    }>({
+        artists: [],
+        festivals: [],
+        shows: [],
+    });
+    const [followed, setFollowed] = useState<string[]>([]);
+    const [tagDraft, setTagDraft] = useState({ artists: '', festivals: '', shows: '' });
     const [tlOpen, setTlOpen] = useState<Record<string, boolean>>({});
     const [tlStates, setTlStates] = useState<Record<string, TracklistState>>({});
 
@@ -178,6 +191,23 @@ const DiscoverDjSetsPage = () => {
             }
         } catch {
             // no saved collections yet
+        }
+    }, []);
+
+    useEffect(() => {
+        try {
+            const raw = JSON.parse(window.localStorage.getItem('ndlb:discover-tags') || 'null');
+
+            if (raw && typeof raw === 'object') {
+                setMyTags({
+                    artists: Array.isArray(raw.artists) ? raw.artists : [],
+                    festivals: Array.isArray(raw.festivals) ? raw.festivals : [],
+                    shows: Array.isArray(raw.shows) ? raw.shows : [],
+                });
+                setFollowed(Array.isArray(raw.followed) ? raw.followed : []);
+            }
+        } catch {
+            // no saved tags yet
         }
     }, []);
 
@@ -374,6 +404,50 @@ const DiscoverDjSetsPage = () => {
         saveCollections([...ownColls.filter((c) => c.label !== label), { label, query: label }]);
         setCollTerm('');
     };
+
+    const saveTags = (
+        next: { artists: string[]; festivals: string[]; shows: string[] },
+        nextFollowed: string[] = followed,
+    ) => {
+        setMyTags(next);
+        setFollowed(nextFollowed);
+        try {
+            window.localStorage.setItem(
+                'ndlb:discover-tags',
+                JSON.stringify({ ...next, followed: nextFollowed }),
+            );
+        } catch {
+            // storage unavailable: the tags last for this session only
+        }
+    };
+
+    const addTag = (kind: 'artists' | 'festivals' | 'shows') => {
+        const label = tagDraft[kind].trim();
+        if (!label) {
+            return;
+        }
+        if (!myTags[kind].includes(label)) {
+            saveTags({ ...myTags, [kind]: [...myTags[kind], label] });
+        }
+        setTagDraft((d) => ({ ...d, [kind]: '' }));
+    };
+
+    const toggleSel = (list: string[], setList: (v: string[]) => void, label: string) =>
+        setList(list.includes(label) ? list.filter((x) => x !== label) : [...list, label]);
+
+    const toggleFollow = (label: string) =>
+        saveTags(
+            myTags,
+            followed.includes(label) ? followed.filter((x) => x !== label) : [...followed, label],
+        );
+
+    const artistTags = Array.from(new Set([...adjItems.map((a) => a.name), ...myTags.artists]));
+    const showTags = Array.from(new Set([...INCOMING.shows.map((s) => s.label), ...myTags.shows]));
+    const festTags = Array.from(
+        new Set([...INCOMING.festivals.map((f) => f.label), ...myTags.festivals]),
+    );
+    const discoverPick = [...selArtists, ...selShows, ...selFests];
+    const discoverQuery = discoverPick.join(' ');
 
     return (
         <div className={styles.page}>
@@ -758,34 +832,181 @@ const DiscoverDjSetsPage = () => {
                 <div className={styles.sectionTitle}>
                     <span>Discover</span>
                 </div>
-                {adjItems.length > 0 ? (
-                    <>
+                <div className={styles.threeCol}>
+                    <div>
+                        <div className={styles.info}>Artist</div>
+                        {artistTags.length > 0 ? (
+                            <div className={styles.chipRow}>
+                                {artistTags.map((label) => {
+                                    const from = adjItems.find((a) => a.name === label)?.from;
+
+                                    return (
+                                        <button
+                                            className={
+                                                selArtists.includes(label)
+                                                    ? styles.chipActive
+                                                    : styles.chip
+                                            }
+                                            key={`a-${label}`}
+                                            onClick={() =>
+                                                toggleSel(selArtists, setSelArtists, label)
+                                            }
+                                            title={from ? `Next to ${from}` : label}
+                                            type="button"
+                                        >
+                                            {label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : adjQuery.data?.pending ? (
+                            <div className={styles.info}>
+                                <Spinner container size={18} /> Looking up adjacent artists…
+                            </div>
+                        ) : null}
+                        <div className={styles.artistLookup}>
+                            <TextInput
+                                miw={150}
+                                onChange={(e) =>
+                                    setTagDraft((d) => ({
+                                        ...d,
+                                        artists: e.currentTarget.value,
+                                    }))
+                                }
+                                placeholder="Add artist…"
+                                size="sm"
+                                value={tagDraft.artists}
+                            />
+                            <Button
+                                disabled={!tagDraft.artists.trim()}
+                                onClick={() => addTag('artists')}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                +
+                            </Button>
+                        </div>
+                    </div>
+                    <div>
+                        <div className={styles.info}>Weekly shows</div>
                         <div className={styles.chipRow}>
-                            {adjItems.map((a) => (
+                            {showTags.map((label) => (
+                                <span className={styles.tagWrap} key={`s-${label}`}>
+                                    <button
+                                        className={
+                                            selShows.includes(label)
+                                                ? styles.chipActive
+                                                : styles.chip
+                                        }
+                                        onClick={() => toggleSel(selShows, setSelShows, label)}
+                                        type="button"
+                                    >
+                                        {label}
+                                    </button>
+                                    <button
+                                        className={styles.tagStar}
+                                        onClick={() => toggleFollow(label)}
+                                        title={
+                                            followed.includes(label)
+                                                ? 'Following (click to stop)'
+                                                : 'Follow this show'
+                                        }
+                                        type="button"
+                                    >
+                                        {followed.includes(label) ? '★' : '☆'}
+                                    </button>
+                                </span>
+                            ))}
+                        </div>
+                        <div className={styles.artistLookup}>
+                            <TextInput
+                                miw={150}
+                                onChange={(e) =>
+                                    setTagDraft((d) => ({
+                                        ...d,
+                                        shows: e.currentTarget.value,
+                                    }))
+                                }
+                                placeholder="Add weekly show…"
+                                size="sm"
+                                value={tagDraft.shows}
+                            />
+                            <Button
+                                disabled={!tagDraft.shows.trim()}
+                                onClick={() => addTag('shows')}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                +
+                            </Button>
+                        </div>
+                    </div>
+                    <div>
+                        <div className={styles.info}>Festival</div>
+                        <div className={styles.chipRow}>
+                            {festTags.map((label) => (
                                 <button
-                                    className={adjTerm === a.name ? styles.chipActive : styles.chip}
-                                    key={a.name}
-                                    onClick={() => setAdjTerm(adjTerm === a.name ? '' : a.name)}
-                                    title={`Next to ${a.from}`}
+                                    className={
+                                        selFests.includes(label) ? styles.chipActive : styles.chip
+                                    }
+                                    key={`f-${label}`}
+                                    onClick={() => toggleSel(selFests, setSelFests, label)}
                                     type="button"
                                 >
-                                    {a.name}
+                                    {label}
                                 </button>
                             ))}
                         </div>
-                        {adjTerm ? (
-                            <MixesSection
-                                defaultSort="newest"
-                                query={`${adjTerm} dj set ${year}`}
-                                title={adjTerm}
+                        <div className={styles.artistLookup}>
+                            <TextInput
+                                miw={150}
+                                onChange={(e) =>
+                                    setTagDraft((d) => ({
+                                        ...d,
+                                        festivals: e.currentTarget.value,
+                                    }))
+                                }
+                                placeholder="Add festival…"
+                                size="sm"
+                                value={tagDraft.festivals}
                             />
-                        ) : null}
-                    </>
-                ) : adjQuery.data?.pending ? (
-                    <div className={styles.info}>
-                        <Spinner container size={18} /> Looking up adjacent artists…
+                            <Button
+                                disabled={!tagDraft.festivals.trim()}
+                                onClick={() => addTag('festivals')}
+                                size="xs"
+                                variant="subtle"
+                            >
+                                +
+                            </Button>
+                        </div>
                     </div>
+                </div>
+                {discoverQuery ? (
+                    <MixesSection
+                        defaultSort="newest"
+                        query={discoverQuery}
+                        title={(n) => `${n} match${n === 1 ? '' : 'es'} for ${discoverQuery}`}
+                    />
                 ) : null}
+
+                <div className={styles.sectionTitle}>
+                    <span>Find a DJ set</span>
+                </div>
+                <div className={styles.artistLookup}>
+                    <TextInput
+                        miw={320}
+                        onChange={(e) => setSearchTerm(e.currentTarget.value)}
+                        placeholder="Artist, festival or show name…"
+                        size="sm"
+                        value={searchTerm}
+                    />
+                    {searchTerm ? (
+                        <Button onClick={() => setSearchTerm('')} size="xs" variant="subtle">
+                            Clear
+                        </Button>
+                    ) : null}
+                </div>
+                {freeQuery ? <MixesSection query={freeQuery} title="Search results" /> : null}
             </section>
 
             <section className={styles.section}>
@@ -886,27 +1107,6 @@ const DiscoverDjSetsPage = () => {
                     query={`full dj set ${year}`}
                     title="Fresh sets"
                 />
-            </section>
-
-            <section className={styles.section}>
-                <div className={styles.sectionTitle}>
-                    <span>Find a DJ set</span>
-                </div>
-                <div className={styles.artistLookup}>
-                    <TextInput
-                        miw={320}
-                        onChange={(e) => setSearchTerm(e.currentTarget.value)}
-                        placeholder="Artist, festival or show name…"
-                        size="sm"
-                        value={searchTerm}
-                    />
-                    {searchTerm ? (
-                        <Button onClick={() => setSearchTerm('')} size="xs" variant="subtle">
-                            Clear
-                        </Button>
-                    ) : null}
-                </div>
-                {freeQuery ? <MixesSection query={freeQuery} title="Search results" /> : null}
             </section>
         </div>
     );
