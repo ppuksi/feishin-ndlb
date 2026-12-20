@@ -2340,7 +2340,8 @@ export const fetchFestivalLookup = async (
     names: string[],
     opts?: { signal?: AbortSignal },
 ): Promise<{ matches?: Record<string, FestivalLookupMatch>; missing?: string[] }> => {
-    const params = new URLSearchParams({ names: names.join(',') });
+    // '|' so a festival label may itself contain a comma (the server accepts both '|' and ',')
+    const params = new URLSearchParams({ names: names.join('|') });
 
     return withBridgeTimeout(
         GIGS_TIMEOUT_MS,
