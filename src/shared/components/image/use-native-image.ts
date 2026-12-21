@@ -9,6 +9,36 @@ interface NativeImageState {
     status: 'error' | 'idle' | 'loaded' | 'loading';
 }
 
+/**
+ * Object-URL cache for fetched images, keyed by the request signature.
+ *
+ * Every mount used to `fetch()` its image again and paint the skeleton loader until the blob
+ * arrived, so leaving and re-entering a page (artist page, album grid, search) made every cover
+ * flash and reload. An image fetched once is kept for the session and reused by the next mount
+ * instantly; past IMAGE_CACHE_MAX the oldest entry is evicted and its object URL revoked.
+ */
+const imageUrlCache = new Map<string, string>();
+const IMAGE_CACHE_MAX = 400;
+
+const cacheImageUrl = (key: string, url: string) => {
+    imageUrlCache.set(key, url);
+
+    while (imageUrlCache.size > IMAGE_CACHE_MAX) {
+        const oldest = imageUrlCache.keys().next().value;
+
+        if (oldest === undefined) {
+            break;
+        }
+
+        const evicted = imageUrlCache.get(oldest);
+        imageUrlCache.delete(oldest);
+
+        if (evicted && evicted !== url) {
+            URL.revokeObjectURL(evicted);
+        }
+    }
+};
+
 interface UseNativeImageArgs {
     enabled: boolean;
     fetchPriority?: FetchPriority;
@@ -49,19 +79,16 @@ export function useNativeImage({
             abortControllerRef.current = null;
         };
 
-        const revokeObjectUrl = () => {
-            if (!objectUrlRef.current) {
-                return;
-            }
-
-            URL.revokeObjectURL(objectUrlRef.current);
+        const forgetObjectUrl = () => {
+            // the object URL belongs to the module cache (other mounts share it), so it is
+            // released on cache eviction only - never here
             objectUrlRef.current = null;
             loadedRequestSignatureRef.current = null;
         };
 
         if (!request || !requestSignature) {
             abortCurrentRequest();
-            revokeObjectUrl();
+            forgetObjectUrl();
             setState({ status: 'idle' });
             return;
         }
@@ -81,8 +108,18 @@ export function useNativeImage({
             return;
         }
 
+        const cachedUrl = imageUrlCache.get(requestSignature);
+
+        if (cachedUrl) {
+            abortCurrentRequest();
+            objectUrlRef.current = cachedUrl;
+            loadedRequestSignatureRef.current = requestSignature;
+            setState({ displaySrc: cachedUrl, status: 'loaded' });
+            return;
+        }
+
         abortCurrentRequest();
-        revokeObjectUrl();
+        forgetObjectUrl();
         setState({ status: 'loading' });
 
         const abortController = new AbortController();
@@ -113,6 +150,7 @@ export function useNativeImage({
                 }
 
                 const objectUrl = URL.createObjectURL(blob);
+                cacheImageUrl(requestSignature, objectUrl);
                 objectUrlRef.current = objectUrl;
                 loadedRequestSignatureRef.current = requestSignature;
                 setState({ displaySrc: objectUrl, status: 'loaded' });
@@ -121,7 +159,7 @@ export function useNativeImage({
                     return;
                 }
 
-                revokeObjectUrl();
+                forgetObjectUrl();
                 setState({ status: 'error' });
                 onFetchErrorRef.current?.();
             } finally {
@@ -143,10 +181,6 @@ export function useNativeImage({
     useEffect(() => {
         return () => {
             abortControllerRef.current?.abort();
-
-            if (objectUrlRef.current) {
-                URL.revokeObjectURL(objectUrlRef.current);
-            }
         };
     }, []);
 

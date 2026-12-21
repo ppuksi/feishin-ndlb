@@ -17,6 +17,7 @@ import {
 import styles from '/@/renderer/features/ndlb/discover.module.css';
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
+import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { remixEligible, RemixRButton } from '/@/renderer/features/ndlb/remix-window';
 
@@ -67,7 +68,12 @@ export const TrackRow = ({
     // a just-fetched row carries its songId in the fetch state: same golden play, no "In library"
     // badge (the badge is only for an owned row whose id we do not have)
     const fetchedSongId = state?.state === 'success' ? state.songId : undefined;
-    const playSongId = fetchedSongId || row.songId || '';
+    // a fetch that landed on this client a moment ago is remembered in localStorage: the bridge
+    // list payload may still say owned:false (its per-artist map is cached), so the row must not
+    // fall back to the download button when the page is opened again
+    const knownSongId = fetchedSongId || row.songId;
+    const rememberedSongId = knownSongId ? '' : lookupOwnedSong(row.artist || '', row.title);
+    const playSongId = knownSongId || rememberedSongId || '';
     const playable = Boolean(playSongId);
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
@@ -156,13 +162,11 @@ export const TrackRow = ({
                 <PreviewButton
                     lazy={
                         target
-                            ? (row.owned || fetchedSongId) && playSongId
+                            ? playable
                                 ? () => fetchLibPreview(target, playSongId as string)
                                 : row.deezerId
                                   ? () => fetchFreshPreview(target, row.deezerId as string)
-                                  : row.songId
-                                    ? () => fetchLibPreview(target, row.songId as string)
-                                    : undefined
+                                  : undefined
                             : undefined
                     }
                     maxSeconds={playSongId ? 30 : row.deezerId ? undefined : 30}

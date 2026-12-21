@@ -1,3 +1,6 @@
+import { type BridgeTarget, fetchTrackJob, requestTrack } from './bridge';
+import { rememberOwnedSong } from './owned-cache';
+
 /**
  * Shared single-lane fetch flow for Discover pages (top songs, album tracklists).
  *
@@ -12,7 +15,7 @@
  * keeps going for a bounded while after `done` and reports the id in `FetchProgress.songId` -
  * TrackRow and the remix window then switch the row to the golden play button.
  */
-import { type BridgeTarget, fetchTrackJob, requestTrack } from './bridge';
+import { queryClient } from '/@/renderer/lib/react-query';
 
 export interface FetchProgress {
     label: string;
@@ -65,6 +68,18 @@ export const fetchSingleTrack = async (
     };
 
     onProgress({ label: 'Searching…', state: 'pending' });
+    // a landed fetch: remember the id on this client and refresh the cached ndlb payloads so
+    // the row (and the next visit of the page) reports the song as owned
+    const landed = (progress: FetchProgress): FetchProgress => {
+        if (progress.state === 'success' && progress.songId) {
+            rememberOwnedSong(artist, title, progress.songId);
+            void queryClient.invalidateQueries({ queryKey: ['ndlb', 'artist'] });
+            void queryClient.invalidateQueries({ queryKey: ['ndlb', 'top-songs'] });
+            void queryClient.invalidateQueries({ queryKey: ['ndlb', 'album'] });
+        }
+
+        return progress;
+    };
     try {
         const first = await requestTrack(target, artist, title);
         if (!alive()) {
@@ -75,7 +90,7 @@ export const fetchSingleTrack = async (
         let failures = 0;
         let done = terminal(first);
         if (done) {
-            onProgress(first.songId ? { ...done, songId: first.songId } : done);
+            onProgress(first.songId ? landed({ ...done, songId: first.songId }) : done);
             if (first.songId || !first.id) {
                 return;
             }
@@ -100,7 +115,7 @@ export const fetchSingleTrack = async (
                 done = terminal(job);
                 if (done) {
                     if (job.songId) {
-                        onProgress({ ...done, songId: job.songId });
+                        onProgress(landed({ ...done, songId: job.songId }));
                         return;
                     }
                     if (!doneSince) {

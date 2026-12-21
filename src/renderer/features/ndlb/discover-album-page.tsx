@@ -25,6 +25,7 @@ import {
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
+import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
 import {
     remixEligible,
     RemixRButton,
@@ -400,7 +401,9 @@ const DiscoverAlbumPage = () => {
                             const pending = state?.state === 'pending';
                             const done = state?.state === 'success';
                             const fetchedSongId = done ? state?.songId || '' : '';
-                            const playSongId = fetchedSongId || track.songId || '';
+                            const knownSongId = fetchedSongId || track.songId;
+                            const playSongId =
+                                knownSongId || lookupOwnedSong(artistName, track.title) || '';
                             const ownedNow = Boolean(track.owned || playSongId);
                             return (
                                 <div className={styles.songRowStatic} key={key}>

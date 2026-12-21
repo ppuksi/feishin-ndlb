@@ -24,6 +24,7 @@ import {
 } from '/@/renderer/features/ndlb/bridge';
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
+import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
@@ -159,7 +160,8 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         const pending = state?.state === 'pending';
         const done = state?.state === 'success';
         const fetchedSongId = done ? state?.songId || '' : '';
-        const playSongId = fetchedSongId || row.songId || '';
+        const knownSongId = fetchedSongId || row.songId;
+        const playSongId = knownSongId || lookupOwnedSong(row.artist || '', row.title) || '';
         const ownedNow = Boolean(row.owned || playSongId);
 
         return (

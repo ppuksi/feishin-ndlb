@@ -24,7 +24,10 @@ const queryConfig: DefaultOptions = {
         retry: process.env.NODE_ENV === 'production' ? 3 : false,
     },
     queries: {
-        gcTime: 1000 * 20, // 20 seconds
+        // 10 min: with a 20 s gcTime an artist page (suspense queries) blanked to a spinner and
+        // re-fetched every cover on every return. Cached data renders at once and the 10 s
+        // staleTime still refreshes it in the background.
+        gcTime: 1000 * 60 * 10,
         refetchOnWindowFocus: false,
         retry: process.env.NODE_ENV === 'production',
         staleTime: 1000 * 10, // 10 seconds
