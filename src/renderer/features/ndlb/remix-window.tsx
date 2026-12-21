@@ -175,6 +175,9 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
         queryFn: ({ signal }) =>
             fetchRemixes(target as BridgeTarget, title, artist, 20, { signal }),
         queryKey: ['ndlb', 'remixes', target?.baseUrl, title, artist],
+        // a cold remix answer comes back pending: the bridge fills it in the background
+        refetchInterval: (query) =>
+            (query.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
@@ -271,6 +274,8 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                 ? remixQuery.error.message
                                 : remixQuery.data?.error}
                         </span>
+                    ) : remixQuery.data?.pending && items.length === 0 ? (
+                        <Spinner container size={20} />
                     ) : items.length === 0 ? (
                         <span className={styles.empty}>No remixes found for this track.</span>
                     ) : (

@@ -125,6 +125,9 @@ const DiscoverTagPage = () => {
         enabled: canQuery,
         queryFn: ({ signal }) => fetchGenre(target as BridgeTarget, tag, 5, { signal }),
         queryKey: ['ndlb', 'genre-probe', target?.baseUrl, tag],
+        // MusicBrainz tag search is slow: the bridge answers pending and fills in the background
+        refetchInterval: (q) =>
+            (q.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });

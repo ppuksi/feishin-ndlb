@@ -97,6 +97,9 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         enabled: canQuery,
         queryFn: ({ signal }) => fetchRemixes(target as BridgeTarget, q, '', 15, { signal }),
         queryKey: ['ndlb', 'search-remixes', target?.baseUrl, q],
+        // the bridge fills a cold remix answer in the background: poll while it says pending
+        refetchInterval: (query) =>
+            (query.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
@@ -105,6 +108,8 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         enabled: canQuery,
         queryFn: ({ signal }) => searchArtists(target as BridgeTarget, q, 5, { signal }),
         queryKey: ['ndlb', 'search-artists', target?.baseUrl, q],
+        refetchInterval: (query) =>
+            (query.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
         retry: 1,
         staleTime: 10 * 60 * 1000,
     });
@@ -292,6 +297,8 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
                                 ? remixesQuery.error.message
                                 : 'unknown'}
                         </div>
+                    ) : remixesQuery.data?.pending && remixes.length === 0 ? (
+                        <div className={styles.info}>Searching remixes…</div>
                     ) : !remixesQuery.isLoading ? (
                         <div className={styles.empty}>No remixes found for this title.</div>
                     ) : null}

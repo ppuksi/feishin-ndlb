@@ -645,6 +645,8 @@ export interface RemixesResponse {
     count?: number;
     error?: string;
     items?: RemixItem[];
+    /** the bridge fills a cold answer in the background; poll until it clears */
+    pending?: boolean;
     title?: string;
 }
 
@@ -1166,6 +1168,7 @@ export interface ArtistSearchResponse {
     artists?: ArtistCandidate[];
     cached?: boolean;
     error?: string;
+    pending?: boolean;
     query?: string;
 }
 
@@ -1401,6 +1404,7 @@ export interface GenreResponse {
     artists?: GenreArtist[];
     count?: number;
     error?: string;
+    pending?: boolean;
     rows?: GenreRow[];
     source?: string;
     tag?: string;
