@@ -368,9 +368,43 @@
     align-items: start;
 }
 
+/* Singles & EPs | DJ sets: two equal columns on the artist page */
+.duo-columns,
+.duoColumns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--theme-spacing-lg);
+    align-items: start;
+}
+
+/* Show all keeps the Singles box the height of its first page and makes it scroll */
+.singles-scroll,
+.singlesScroll {
+    display: flex;
+    flex-direction: column;
+    max-height: 640px;
+    padding-right: 4px;
+    overflow-y: auto;
+}
+
+/* small inline search box in a section header (artist page DJ sets: same search as the DJ Sets page) */
+.mix-search,
+.mixSearch {
+    width: 220px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 0.78rem;
+    color: var(--theme-colors-foreground);
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 4px;
+}
+
 @media (max-width: 1100px) {
     .detail-columns,
-    .detailColumns {
+    .detailColumns,
+    .duo-columns,
+    .duoColumns {
         grid-template-columns: minmax(0, 1fr);
     }
 }

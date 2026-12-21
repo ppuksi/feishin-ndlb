@@ -16,6 +16,7 @@ import { generatePath, useNavigate, useParams } from 'react-router';
 import styles from './discover.module.css';
 
 import {
+    bridgeCoverUrl,
     type BridgeTarget,
     fetchAlbumDetail,
     fetchSimilarAlbums,
@@ -119,11 +120,16 @@ const DiscoverAlbumPage = () => {
             });
         },
         queryKey: ['ndlb', 'album', target?.baseUrl, rgMbid, refreshTick],
+        // a cold album is filled by the bridge in the background (pending: true): poll until the
+        // tracklist lands instead of blocking the page on MusicBrainz
+        refetchInterval: (query) =>
+            (query.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
 
     const data = detailQuery.data;
+    const pendingFetch = Boolean((data as undefined | { pending?: boolean })?.pending);
     const album = data?.album;
 
     const similarQuery = useQuery({
@@ -274,19 +280,35 @@ const DiscoverAlbumPage = () => {
     const artistMbid = album.artistMbid || data?.artist?.mbid || '';
     const artistName = album.artistName || data?.artist?.name || '';
     const trackList = album.tracks || [];
+    const coverSrc =
+        bridgeCoverUrl(
+            target,
+            { artist: artistName, mbid: album.mbid || rgMbid, title: album.title },
+            500,
+        ) || album.cover;
+
+    if (pendingFetch && !album.title) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.info}>
+                    <Spinner container size={22} /> Loading the album…
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className={styles.page}>
             <div className={styles.detailHeader}>
                 <div className={styles.detailImageBox}>
-                    {album.cover ? (
+                    {coverSrc ? (
                         <img
                             alt={album.title}
                             className={styles.detailImage}
                             onError={(e) => {
                                 (e.currentTarget as HTMLImageElement).style.display = 'none';
                             }}
-                            src={album.cover}
+                            src={coverSrc}
                         />
                     ) : (
                         <div className={styles.imageFallback}>{album.title.slice(0, 1)}</div>
@@ -330,18 +352,18 @@ const DiscoverAlbumPage = () => {
                                 Open in library
                             </Button>
                         ) : (
-                            <Button
-                                disabled={request.state === 'pending' || request.state === 'done'}
+                            <FetchButton
+                                busy={request.state === 'pending'}
+                                done={request.state === 'done'}
+                                hint={
+                                    request.state === 'pending'
+                                        ? 'Requesting…'
+                                        : request.state === 'done'
+                                          ? `Requested ${album.title}`
+                                          : `Request ${album.title}`
+                                }
                                 onClick={requestAlbum}
-                                size="sm"
-                                variant="filled"
-                            >
-                                {request.state === 'pending'
-                                    ? 'Requesting…'
-                                    : request.state === 'done'
-                                      ? 'Requested'
-                                      : 'Request album'}
-                            </Button>
+                            />
                         )}
                         {owned ? (
                             ownedId ? (
@@ -381,7 +403,7 @@ const DiscoverAlbumPage = () => {
                 <div className={styles.sectionTitle}>
                     <span>Tracklist</span>
                     <span className={styles.source}>
-                        via MusicBrainz · {trackList.length} tracks
+                        {trackList.length} tracks
                         {album.releaseTitle || album.releaseId
                             ? ` · ${album.releaseTitle || `release ${album.releaseId?.slice(0, 8)}`}${
                                   album.releaseDate ? ` (${album.releaseDate})` : ''
@@ -469,6 +491,16 @@ const DiscoverAlbumPage = () => {
                     </div>
                     <div className={styles.grid}>
                         {similarAlbums.map((item) => {
+                            const simCover =
+                                bridgeCoverUrl(
+                                    target,
+                                    {
+                                        artist: item.artist || artistName,
+                                        mbid: item.rgMbid,
+                                        title: item.title,
+                                    },
+                                    250,
+                                ) || item.cover;
                             const open =
                                 item.owned && item.albumId
                                     ? () => openLibraryAlbum(item.albumId as string)
@@ -487,7 +519,7 @@ const DiscoverAlbumPage = () => {
                                         title={item.title}
                                         type="button"
                                     >
-                                        {item.cover ? (
+                                        {simCover ? (
                                             <img
                                                 alt={item.title}
                                                 className={styles.cardImage}
@@ -496,7 +528,7 @@ const DiscoverAlbumPage = () => {
                                                         e.currentTarget as HTMLImageElement
                                                     ).style.display = 'none';
                                                 }}
-                                                src={item.cover}
+                                                src={simCover}
                                             />
                                         ) : null}
                                     </button>

@@ -50,6 +50,8 @@ const MIX_JOB_MAX_MS = 40 * 60 * 1000;
 interface MixesSectionProps {
     /** artist/label tag passed to the download request (so the row lands under the right name) */
     artist?: string;
+    /** render the controls + rows without the section wrapper and title (artist page block) */
+    bare?: boolean;
     /** initial sort chip (defaults to 'top') */
     defaultSort?: MixSort;
     /** the search string sent to mixlane / Mixcloud */
@@ -65,6 +67,7 @@ type MixJobState = {
 
 export const MixesSection = ({
     artist,
+    bare = false,
     defaultSort = 'top',
     query,
     title = 'DJ mixes',
@@ -299,27 +302,31 @@ export const MixesSection = ({
     const canShowMore =
         mixLimit < MIX_MAX && (totalKnown ? totalFound > rawAll.length : rawAll.length >= mixLimit);
 
+    const sourceSelect = (
+        <Select
+            data={MIX_SOURCES.map((s) => ({ label: s.label, value: s.id }))}
+            onChange={(value) => {
+                if (!value) {
+                    return;
+                }
+                setMixSource(value as MixSourceName);
+                writeMixSource(value as MixSourceName);
+                setMixLimit(MIX_PAGE);
+            }}
+            size="xs"
+            value={mixSource}
+            width={140}
+        />
+    );
+
     return (
-        <section className={`${styles.section} ${styles.mixSection}`}>
-            <div className={styles.sectionTitle}>
-                <span>{heading}</span>
-                <div className={styles.mixActions}>
-                    <Select
-                        data={MIX_SOURCES.map((s) => ({ label: s.label, value: s.id }))}
-                        onChange={(value) => {
-                            if (!value) {
-                                return;
-                            }
-                            setMixSource(value as MixSourceName);
-                            writeMixSource(value as MixSourceName);
-                            setMixLimit(MIX_PAGE);
-                        }}
-                        size="xs"
-                        value={mixSource}
-                        width={140}
-                    />
+        <section className={bare ? undefined : `${styles.section} ${styles.mixSection}`}>
+            {bare ? null : (
+                <div className={styles.sectionTitle}>
+                    <span>{heading}</span>
+                    <div className={styles.mixActions}>{sourceSelect}</div>
                 </div>
-            </div>
+            )}
 
             {mixSource === 'mixed' && mixesQuery.data?.engines ? (
                 <div className={styles.engineStrip}>
@@ -353,6 +360,7 @@ export const MixesSection = ({
             ) : null}
 
             <div className={styles.chipRow}>
+                {bare ? sourceSelect : null}
                 {(
                     [
                         ['top', 'Top (popular + fresh)'],

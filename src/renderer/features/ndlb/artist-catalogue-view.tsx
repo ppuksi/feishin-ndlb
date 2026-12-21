@@ -20,6 +20,7 @@ import styles from './discover.module.css';
 
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import {
+    bridgeCoverUrl,
     type BridgeTarget,
     type DiscoverAlbum,
     fetchArtistById,
@@ -32,6 +33,7 @@ import {
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
@@ -46,6 +48,8 @@ import { AlbumListSort, ServerType, SortOrder } from '/@/shared/types/domain-typ
 type RowState = { message?: string; state: 'done' | 'error' | 'idle' | 'pending' };
 
 const TOP_SONGS_LIMIT = 20;
+/** "Singles & EPs" first page: 20 rows; Show all keeps the box height and scrolls. */
+const SINGLES_PAGE = 20;
 
 /** MusicBrainz url-relationship types, labelled for a human. "image" is not a page: skipped. */
 const LINK_LABELS: Record<string, string> = {
@@ -297,12 +301,17 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
             artistId ? `nd:${artistId}` : `mb:${mbid}`,
             refreshTick,
         ],
+        // the bridge answers a cold artist from MusicBrainz in the background (pending: true):
+        // poll until the discography lands instead of blocking the page on MusicBrainz
+        refetchInterval: (query) =>
+            (query.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
         retry: 1,
         staleTime: 5 * 60 * 1000,
     });
 
     const data = detailQuery.data;
-    const artist = data?.artist;
+    const pendingFetch = Boolean((data as undefined | { pending?: boolean })?.pending);
+    const artist = pendingFetch ? undefined : data?.artist;
     const artistName = artist?.name || '';
     const artistMbid = artist?.mbid || mbid || '';
 
@@ -682,7 +691,15 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     if (!artist) {
         return (
             <div className={styles.page}>
-                <div className={styles.info}>No data for this artist.</div>
+                <div className={styles.info}>
+                    {pendingFetch ? (
+                        <>
+                            <Spinner container size={18} /> Loading the discography…
+                        </>
+                    ) : (
+                        'No data for this artist.'
+                    )}
+                </div>
             </div>
         );
     }
@@ -705,17 +722,10 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
             albumMbidByTitle.set(normKey(album.title), album.mbid);
         }
     }
-    const singlesShown = showAllSingles ? singles : singles.slice(0, 12);
+    const singlesShown = showAllSingles ? singles : singles.slice(0, SINGLES_PAGE);
     const sidEps = singles.filter((x) => (x.type || '').toLowerCase() === 'ep').length;
     const sidSingles = singles.length - sidEps;
     const singlesOwned = singles.filter((x) => x.owned).length;
-    const discographySource = data?.discographySource;
-    const sourceLabel =
-        discographySource === 'deezer'
-            ? 'via Deezer (MusicBrainz did not answer)'
-            : discographySource === 'discogs'
-              ? 'via Discogs'
-              : 'via MusicBrainz';
 
     const links = (artist.links ?? [])
         .filter((l) => l.url && l.type.toLowerCase() !== 'image')
@@ -723,6 +733,12 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
 
     const renderAlbumCard = (album: DiscoverAlbum, isOwned: boolean) => {
         const state = albums[album.mbid];
+        const cover =
+            bridgeCoverUrl(
+                target,
+                { artist: artistName, mbid: album.mbid, title: album.title },
+                250,
+            ) || album.cover;
         const open =
             isOwned && album.albumId
                 ? () => openLibraryAlbum(album.albumId as string)
@@ -736,14 +752,14 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     title={isOwned ? `Open ${album.title} in library` : `Open ${album.title}`}
                     type="button"
                 >
-                    {album.cover ? (
+                    {cover ? (
                         <img
                             alt={album.title}
                             className={styles.albumCover}
                             onError={(e) => {
                                 (e.currentTarget as HTMLImageElement).style.display = 'none';
                             }}
-                            src={album.cover}
+                            src={cover}
                         />
                     ) : null}
                 </button>
@@ -772,22 +788,22 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     )
                 ) : (
                     <div className={styles.cardBottom}>
-                        <Button
-                            disabled={
-                                !album.mbid || state?.state === 'pending' || state?.state === 'done'
-                            }
-                            onClick={() => requestOne(album)}
-                            size="xs"
-                            variant="subtle"
-                        >
-                            {state?.state === 'pending'
-                                ? 'Requesting…'
-                                : state?.state === 'done'
-                                  ? 'Requested'
-                                  : album.mbid
-                                    ? 'Request album'
-                                    : 'No MusicBrainz id'}
-                        </Button>
+                        {album.mbid ? (
+                            <FetchButton
+                                busy={state?.state === 'pending'}
+                                done={state?.state === 'done'}
+                                hint={
+                                    state?.state === 'pending'
+                                        ? 'Requesting…'
+                                        : state?.state === 'done'
+                                          ? `Requested ${album.title}`
+                                          : `Request ${album.title}`
+                                }
+                                onClick={() => requestOne(album)}
+                            />
+                        ) : (
+                            <span className={styles.requestNote}>no MusicBrainz id</span>
+                        )}
                         {state?.message ? (
                             <span
                                 className={
@@ -857,20 +873,19 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                 Open in library
                             </Button>
                         ) : null}
-                        <Button
-                            disabled={
-                                !artistMbid || bulk.state === 'pending' || bulk.state === 'done'
+                        <FetchButton
+                            busy={bulk.state === 'pending'}
+                            disabled={!artistMbid}
+                            done={bulk.state === 'done'}
+                            hint={
+                                bulk.state === 'pending'
+                                    ? 'Requesting studio albums…'
+                                    : bulk.state === 'done'
+                                      ? 'Studio albums requested'
+                                      : 'Request studio albums'
                             }
                             onClick={requestAll}
-                            size="sm"
-                            variant="subtle"
-                        >
-                            {bulk.state === 'pending'
-                                ? 'Requesting…'
-                                : bulk.state === 'done'
-                                  ? 'Requested'
-                                  : 'Request studio albums'}
-                        </Button>
+                        />
                         {bulk.message ? (
                             <span
                                 className={
@@ -934,13 +949,13 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                     <div className={styles.sectionTitle}>
                         <span>Missing albums</span>
                         <span className={styles.source}>
-                            {sourceLabel} · {missingAlbums.length} of {discography.length}
+                            {missingAlbums.length} of {discography.length}
                         </span>
                     </div>
                     {discography.length === 0 ? (
                         data?.discographyError ? null : (
                             <div className={styles.empty}>
-                                {sourceLabel} lists no studio albums for this artist.
+                                No studio albums found for this artist.
                             </div>
                         )
                     ) : missingAlbums.length === 0 ? (
@@ -1010,14 +1025,14 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                 </section>
             </div>
 
-            {singles.length > 0 ? (
+            <div className={styles.duoColumns}>
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>Singles &amp; EPs</span>
                         <span className={styles.source}>
                             {sidSingles} singles · {sidEps} EPs · {singlesOwned} in your library
                         </span>
-                        {singles.length > 12 ? (
+                        {singles.length > SINGLES_PAGE ? (
                             <div className={styles.mixActions}>
                                 <Button
                                     onClick={() => setShowAllSingles((v) => !v)}
@@ -1029,84 +1044,90 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                             </div>
                         ) : null}
                     </div>
-                    <div className={styles.songList}>
-                        {singlesShown.map((single) => {
-                            const rowKey = single.mbid || `${single.title}-${single.year ?? ''}`;
-                            const state = albums[single.mbid];
-                            const open =
-                                single.owned && single.albumId
-                                    ? () => openLibraryAlbum(single.albumId as string)
-                                    : () => openAlbumPage(single.mbid);
-                            const isEp = (single.type || '').toLowerCase() === 'ep';
+                    {singles.length === 0 ? (
+                        <div className={styles.empty}>
+                            No singles or EPs listed for this artist.
+                        </div>
+                    ) : (
+                        <div className={showAllSingles ? styles.singlesScroll : styles.songList}>
+                            {singlesShown.map((single) => {
+                                const rowKey =
+                                    single.mbid || `${single.title}-${single.year ?? ''}`;
+                                const state = albums[single.mbid];
+                                const open =
+                                    single.owned && single.albumId
+                                        ? () => openLibraryAlbum(single.albumId as string)
+                                        : () => openAlbumPage(single.mbid);
+                                const isEp = (single.type || '').toLowerCase() === 'ep';
 
-                            return (
-                                <div className={styles.songRowStatic} key={rowKey}>
-                                    <div className={styles.songCols}>
-                                        <button
-                                            className={`${styles.songName} ${styles.textLink}`}
-                                            onClick={open}
-                                            title={`Open ${single.title}`}
-                                            type="button"
-                                        >
-                                            {single.title}
-                                        </button>
-                                        <span className={styles.songMeta}>
-                                            {[single.year, isEp ? 'EP' : 'Single']
-                                                .filter(Boolean)
-                                                .join(' · ')}
-                                        </span>
-                                    </div>
-                                    {single.owned ? (
-                                        single.albumId && serverId ? (
-                                            <LibraryAlbumPlayButton
-                                                albumId={single.albumId}
-                                                serverId={serverId}
-                                                title={single.title}
-                                            />
-                                        ) : (
-                                            <Badge variant="default">In library</Badge>
-                                        )
-                                    ) : (
-                                        <>
-                                            <Button
-                                                disabled={
-                                                    !single.mbid ||
-                                                    state?.state === 'pending' ||
-                                                    state?.state === 'done'
-                                                }
-                                                onClick={() => requestOne(single)}
-                                                size="xs"
-                                                variant="subtle"
+                                return (
+                                    <div className={styles.songRowStatic} key={rowKey}>
+                                        <div className={styles.songCols}>
+                                            <button
+                                                className={`${styles.songName} ${styles.textLink}`}
+                                                onClick={open}
+                                                title={`Open ${single.title}`}
+                                                type="button"
                                             >
-                                                {state?.state === 'pending'
-                                                    ? 'Requesting…'
-                                                    : state?.state === 'done'
-                                                      ? 'Requested'
-                                                      : single.mbid
-                                                        ? 'Request'
-                                                        : 'No MusicBrainz id'}
-                                            </Button>
-                                            {state?.message ? (
-                                                <span
-                                                    className={
-                                                        state.state === 'error'
-                                                            ? styles.requestError
-                                                            : styles.requestNote
+                                                {single.title}
+                                            </button>
+                                            <span className={styles.songMeta}>
+                                                {[single.year, isEp ? 'EP' : 'Single']
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </span>
+                                        </div>
+                                        {single.owned ? (
+                                            single.albumId && serverId ? (
+                                                <LibraryAlbumPlayButton
+                                                    albumId={single.albumId}
+                                                    serverId={serverId}
+                                                    title={single.title}
+                                                />
+                                            ) : (
+                                                <Badge variant="default">In library</Badge>
+                                            )
+                                        ) : single.mbid ? (
+                                            <>
+                                                <FetchButton
+                                                    busy={state?.state === 'pending'}
+                                                    done={state?.state === 'done'}
+                                                    hint={
+                                                        state?.state === 'pending'
+                                                            ? 'Requesting…'
+                                                            : state?.state === 'done'
+                                                              ? `Requested ${single.title}`
+                                                              : `Request ${single.title}`
                                                     }
-                                                >
-                                                    {state.message}
-                                                </span>
-                                            ) : null}
-                                        </>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
+                                                    onClick={() => requestOne(single)}
+                                                />
+                                                {state?.message ? (
+                                                    <span
+                                                        className={
+                                                            state.state === 'error'
+                                                                ? styles.requestError
+                                                                : styles.requestNote
+                                                        }
+                                                    >
+                                                        {state.message}
+                                                    </span>
+                                                ) : null}
+                                            </>
+                                        ) : (
+                                            <span className={styles.requestNote}>
+                                                no MusicBrainz id
+                                            </span>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </section>
-            ) : null}
 
-            <DjSetsSection artistName={artistName} />
+                <DjSetsSection artistName={artistName} />
+            </div>
+
             {remixTarget ? (
                 <RemixWindow
                     artist={remixTarget.artist}

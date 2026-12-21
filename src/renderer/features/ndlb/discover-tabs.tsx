@@ -16,18 +16,19 @@ import styles from './discover.module.css';
 
 import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import {
+    bridgeCoverUrl,
     type BridgeTarget,
     fetchLatest,
     fetchRecentAdditions,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
 import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { Badge } from '/@/shared/components/badge/badge';
-import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
@@ -216,11 +217,17 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                     <div className={styles.grid}>
                         {albums.map((al) => {
                             const req = requests[al.mbid];
+                            const coverUrl =
+                                bridgeCoverUrl(
+                                    target,
+                                    { artist: al.artist, mbid: al.mbid, title: al.title },
+                                    250,
+                                ) || al.cover;
 
                             return (
                                 <div className={styles.card} key={al.mbid}>
                                     <div className={styles.cardImageBox}>
-                                        {al.cover ? (
+                                        {coverUrl ? (
                                             <img
                                                 alt={al.title}
                                                 className={styles.cardImage}
@@ -230,7 +237,7 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                                                         e.currentTarget as HTMLImageElement
                                                     ).style.display = 'none';
                                                 }}
-                                                src={al.cover}
+                                                src={coverUrl}
                                             />
                                         ) : null}
                                     </div>
@@ -276,18 +283,17 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                                         {req?.state === 'done' ? (
                                             <Badge variant="default">{req.label}</Badge>
                                         ) : (
-                                            <Button
-                                                disabled={req?.state === 'pending'}
+                                            <FetchButton
+                                                busy={req?.state === 'pending'}
+                                                hint={
+                                                    req?.state === 'pending'
+                                                        ? 'Requesting…'
+                                                        : req?.state === 'error'
+                                                          ? 'Retry request'
+                                                          : `Request ${al.title}`
+                                                }
                                                 onClick={() => requestAlbum(al.mbid)}
-                                                size="xs"
-                                                variant="subtle"
-                                            >
-                                                {req?.state === 'pending'
-                                                    ? 'Requesting…'
-                                                    : req?.state === 'error'
-                                                      ? 'Retry request'
-                                                      : 'Request'}
-                                            </Button>
+                                            />
                                         )}
                                         {req?.state === 'error' && req.label ? (
                                             <span className={styles.requestError}>{req.label}</span>

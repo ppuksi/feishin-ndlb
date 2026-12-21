@@ -12,8 +12,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './ndlb.module.css';
 
 import {
+    bridgeCoverUrl,
     type BridgeTarget,
-    coverArtUrl,
     fetchMissing,
     invalidateMissingCache,
     loadBridgeTarget,
@@ -23,6 +23,7 @@ import {
     requestDiscography,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
+import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
@@ -299,7 +300,15 @@ export const MissingAlbumsSection = ({
                             const state: RequestState =
                                 states[album.mbid ?? ''] ??
                                 (album.requested ? 'requested' : 'idle');
-                            const cover = coverArtUrl(album);
+                            const cover = bridgeCoverUrl(
+                                target,
+                                {
+                                    artist: data?.artist,
+                                    mbid: album.mbid,
+                                    title: album.title,
+                                },
+                                250,
+                            );
                             const requestable = Boolean(album.mbid) && album.requestable !== false;
 
                             return (
@@ -310,6 +319,11 @@ export const MissingAlbumsSection = ({
                                                 alt=""
                                                 className={styles.cover}
                                                 loading="lazy"
+                                                onError={(e) => {
+                                                    (
+                                                        e.currentTarget as HTMLImageElement
+                                                    ).style.display = 'none';
+                                                }}
                                                 src={cover}
                                             />
                                         ) : (
@@ -327,23 +341,20 @@ export const MissingAlbumsSection = ({
                                     </Text>
                                     {requestable ? (
                                         <div className={styles.action}>
-                                            <Button
-                                                disabled={
-                                                    state === 'pending' || state === 'requested'
+                                            <FetchButton
+                                                busy={state === 'pending'}
+                                                done={state === 'requested'}
+                                                hint={
+                                                    state === 'requested'
+                                                        ? `Requested ${album.title}`
+                                                        : state === 'pending'
+                                                          ? 'Requesting…'
+                                                          : state === 'error'
+                                                            ? 'Retry request'
+                                                            : `Request ${album.title}`
                                                 }
                                                 onClick={() => handleRequest(album)}
-                                                size="xs"
-                                                variant="subtle"
-                                                w="100%"
-                                            >
-                                                {state === 'requested'
-                                                    ? 'Requested'
-                                                    : state === 'pending'
-                                                      ? 'Requesting...'
-                                                      : state === 'error'
-                                                        ? 'Retry request'
-                                                        : 'Request'}
-                                            </Button>
+                                            />
                                         </div>
                                     ) : (
                                         <Text isMuted size="xs">

@@ -1017,6 +1017,37 @@ export const coverArtUrl = (album: MissingAlbum): string | undefined => {
     return undefined;
 };
 
+/**
+ * Cover art through the bridge: CAA front-<size> with a Deezer / iTunes fallback, fetched once
+ * and served from the bridge's disk cache after that (CAA redirects to archive.org and answered
+ * in 4-11 s here, and has nothing at all for many release groups).
+ */
+export const bridgeCoverUrl = (
+    target: BridgeTarget | null | undefined,
+    album: { artist?: string; mbid?: string; title?: string },
+    size: 250 | 500 = 250,
+): string | undefined => {
+    if (!album.mbid) {
+        return undefined;
+    }
+
+    if (!target) {
+        return `https://coverartarchive.org/release-group/${album.mbid}/front-${size}`;
+    }
+
+    const params = new URLSearchParams({ rg: album.mbid, size: String(size) });
+
+    if (album.artist) {
+        params.set('artist', album.artist);
+    }
+
+    if (album.title) {
+        params.set('title', album.title);
+    }
+
+    return `${target.baseUrl}/cover?${params.toString()}`;
+};
+
 export interface TrackRequestResponse {
     already?: boolean;
     artist?: string;
