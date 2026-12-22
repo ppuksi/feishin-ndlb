@@ -483,6 +483,9 @@ const participant = z.object({
     subRole: z.string().optional(),
 });
 
+/** Navidrome 0.65 OpenSubsonic: the split artist credit, as [{id, name}] (one per artist). */
+const artistList = z.array(participant);
+
 const participants = z.record(z.string(), z.array(participant));
 
 const disc = z.record(z.string(), z.string());
@@ -493,6 +496,7 @@ const album = z.object({
     allArtistIds: z.string().optional(),
     artist: z.string().optional(),
     artistId: z.string().optional(),
+    artists: z.optional(artistList),
     catalogNum: z.string().optional(),
     comment: z.string().optional(),
     compilation: z.boolean(),
@@ -578,9 +582,11 @@ const song = z.object({
     album: z.string(),
     albumArtist: z.string(),
     albumArtistId: z.string(),
+    albumArtists: z.optional(artistList),
     albumId: z.string(),
     artist: z.string(),
     artistId: z.string(),
+    artists: z.optional(artistList),
     birthTime: z.string().optional(),
     bitDepth: z.number().optional(),
     bitRate: z.number(),

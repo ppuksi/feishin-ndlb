@@ -93,6 +93,15 @@ const normalizeNavidromeOriginalDate = (item: {
     return { date: null, year: 0 };
 };
 
+const toRelatedArtist = (artist: { id: string; name: string }): RelatedArtist => ({
+    id: artist.id,
+    imageId: null,
+    imageUrl: null,
+    name: artist.name,
+    userFavorite: false,
+    userRating: null,
+});
+
 const getArtists = (
     item:
         | z.infer<typeof ndType._response.album>
@@ -104,6 +113,17 @@ const getArtists = (
     let artists: RelatedArtist[] = [];
     let remixers: RelatedArtist[] | undefined;
     let participants: null | Record<string, RelatedArtist[]> = null;
+
+    // Navidrome 0.65 (OpenSubsonic) sends the split artist credit as `artists` (and, on songs,
+    // `albumArtists`); `participants` is only present when a role list exists. Without this a
+    // split credit ("Vicetone • Jonny Rose") collapsed back to the single first artist id and
+    // only one of the names was clickable.
+    const payloadArtists = Array.isArray(item.artists) ? item.artists : [];
+    const payloadAlbumArtists = Array.isArray(
+        (item as { albumArtists?: { id: string; name: string }[] }).albumArtists,
+    )
+        ? ((item as { albumArtists?: { id: string; name: string }[] }).albumArtists ?? [])
+        : [];
 
     if (item.participants) {
         participants = {};
@@ -158,6 +178,13 @@ const getArtists = (
     }
 
     if (albumArtists === undefined) {
+        const list = payloadAlbumArtists.length > 0 ? payloadAlbumArtists : payloadArtists;
+        if (list.length > 0) {
+            albumArtists = list.map(toRelatedArtist);
+        }
+    }
+
+    if (albumArtists === undefined) {
         albumArtists = [
             {
                 id: item.albumArtistId,
@@ -168,6 +195,10 @@ const getArtists = (
                 userRating: null,
             },
         ];
+    }
+
+    if (artists.length === 0 && payloadArtists.length > 0) {
+        artists = payloadArtists.map(toRelatedArtist);
     }
 
     if (artists.length === 0 && item.artistId && item.artist) {
