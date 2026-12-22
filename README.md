@@ -24,7 +24,7 @@ albums and track requests. Talks to the ndlb bridge.
 | **artist page** | a *Missing albums* section plus request album / request discography / request artist; an *All gigs* link that opens the Gigs page filtered to that artist |
 | **track request** | "request a song" form on the artist page |
 | **remix window** | remixes of a track, merged from the catalogue sources; a `↻` reload re-runs the bridge fan-out (`refresh=1`) |
-| **fetching a track** | one fetch per track for the whole app: every row for that track shows the same state (Queued / Downloading / Downloaded) on every page, and a landed track turns into the golden play button everywhere |
+| **fetching a track** | one fetch per track for the whole app: every row for that track shows the same live state on every page, the lane's own status word sits in the row's meta line ("Queued…", "Searching…", "Downloading…", "Added, waiting for the library…"), a failed job says why ("No results, try again" with the lane's error as tooltip), and a landed track turns into the golden play button everywhere |
 | **previews** | short preview clips for rows you do not own |
 
 ![Discover page: similar artists, artist cards, top songs, similar songs](docs/demo/discover.gif)

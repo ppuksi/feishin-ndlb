@@ -5103,10 +5103,10 @@ index 00000000..3f6caa71
 +};
 diff --git a/src/renderer/features/ndlb/discover-album-page.tsx b/src/renderer/features/ndlb/discover-album-page.tsx
 new file mode 100644
-index 00000000..bc8872c6
+index 00000000..d7db7a3b
 --- /dev/null
 +++ b/src/renderer/features/ndlb/discover-album-page.tsx
-@@ -0,0 +1,562 @@
+@@ -0,0 +1,565 @@
 +/**
 + * Discover album page (/discover/album/:rgMbid).
 + *
@@ -5133,7 +5133,13 @@ index 00000000..bc8872c6
 +    loadBridgeTarget,
 +    requestMissingAlbum,
 +} from '/@/renderer/features/ndlb/bridge';
-+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
++import {
++    FetchAction,
++    FetchButton,
++    FetchWord,
++    fetchWord,
++    InLibraryMark,
++} from '/@/renderer/features/ndlb/fetch-button';
 +import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 +import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 +import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
@@ -5195,7 +5201,6 @@ index 00000000..bc8872c6
 +    track: DiscoverTrack;
 +}) => {
 +    const state = useFetchState(target?.baseUrl ?? '', artistName, track.title);
-+    const pending = state?.state === 'pending';
 +    const done = state?.state === 'success';
 +    const fetchedSongId = done ? state?.songId || '' : '';
 +    const knownSongId = fetchedSongId || track.songId;
@@ -5210,7 +5215,9 @@ index 00000000..bc8872c6
 +                <span className={styles.songName} title={track.title}>
 +                    {track.title}
 +                </span>
-+                <span className={styles.songMeta}>{formatMs(track.lengthMs)}</span>
++                <span className={styles.songMeta}>
++                    {fetchWord(state) ? <FetchWord state={state} /> : formatMs(track.lengthMs)}
++                </span>
 +            </div>
 +            {remixEligible(track.lengthMs) ? (
 +                <RemixRButton onOpen={() => onRemix(artistName, track.title)} title={track.title} />
@@ -5227,19 +5234,15 @@ index 00000000..bc8872c6
 +                )
 +            ) : (
 +                <>
-+                    <FetchButton
-+                        busy={pending}
-+                        done={done}
++                    <FetchAction
 +                        hint={`Download ${track.title}`}
 +                        onClick={() => {
 +                            if (target) {
 +                                void startFetch(target, artistName, track.title);
 +                            }
 +                        }}
++                        state={state}
 +                    />
-+                    {state?.state === 'error' ? (
-+                        <span className={styles.requestError}>{state.label}</span>
-+                    ) : null}
 +                </>
 +            )}
 +        </div>
@@ -6787,10 +6790,10 @@ index 00000000..fa682bff
 +export default DiscoverPage;
 diff --git a/src/renderer/features/ndlb/discover-search-section.tsx b/src/renderer/features/ndlb/discover-search-section.tsx
 new file mode 100644
-index 00000000..c8a45857
+index 00000000..626f8862
 --- /dev/null
 +++ b/src/renderer/features/ndlb/discover-search-section.tsx
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,330 @@
 +/**
 + * DiscoverSearchSection — what else exists for this query beyond the library.
 + *
@@ -6815,7 +6818,12 @@ index 00000000..c8a45857
 +    searchArtists,
 +    searchTracks,
 +} from '/@/renderer/features/ndlb/bridge';
-+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
++import {
++    FetchAction,
++    FetchWord,
++    fetchWord,
++    InLibraryMark,
++} from '/@/renderer/features/ndlb/fetch-button';
 +import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 +import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 +import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
@@ -6853,7 +6861,6 @@ index 00000000..c8a45857
 +    target: BridgeTarget;
 +}) => {
 +    const state = useFetchState(target.baseUrl, row.artist || '', row.title);
-+    const pending = state?.state === 'pending';
 +    const done = state?.state === 'success';
 +    const fetchedSongId = done ? state?.songId || '' : '';
 +    const knownSongId = fetchedSongId || row.songId;
@@ -6868,18 +6875,24 @@ index 00000000..c8a45857
 +                    {row.title}
 +                </span>
 +                <span className={styles.songMeta}>
-+                    {row.artist ? (
-+                        <button
-+                            className={styles.textLink}
-+                            onClick={() => onOpenArtist(row.artist as string)}
-+                            title={`Open ${row.artist}`}
-+                            type="button"
-+                        >
-+                            {row.artist}
-+                        </button>
-+                    ) : null}
-+                    {row.artist && row.album ? ' · ' : ''}
-+                    {row.album || ''}
++                    {fetchWord(state) ? (
++                        <FetchWord state={state} />
++                    ) : (
++                        <>
++                            {row.artist ? (
++                                <button
++                                    className={styles.textLink}
++                                    onClick={() => onOpenArtist(row.artist as string)}
++                                    title={`Open ${row.artist}`}
++                                    type="button"
++                                >
++                                    {row.artist}
++                                </button>
++                            ) : null}
++                            {row.artist && row.album ? ' · ' : ''}
++                            {row.album || ''}
++                        </>
++                    )}
 +                </span>
 +            </div>
 +            <PreviewButton
@@ -6902,20 +6915,16 @@ index 00000000..c8a45857
 +                )
 +            ) : (
 +                <>
-+                    <FetchButton
-+                        busy={pending}
++                    <FetchAction
 +                        disabled={!row.artist}
-+                        done={done}
 +                        hint={`Download ${row.title}`}
 +                        onClick={() => {
 +                            if (row.artist) {
 +                                void startFetch(target, row.artist, row.title);
 +                            }
 +                        }}
++                        state={state}
 +                    />
-+                    {state?.state === 'error' ? (
-+                        <span className={styles.requestError}>{state.label}</span>
-+                    ) : null}
 +                </>
 +            )}
 +        </div>
@@ -8045,10 +8054,10 @@ index 00000000..45fb5bd1
 +export default DiscoverTagPage;
 diff --git a/src/renderer/features/ndlb/discover.module.css b/src/renderer/features/ndlb/discover.module.css
 new file mode 100644
-index 00000000..43dceff5
+index 00000000..8acfcd5f
 --- /dev/null
 +++ b/src/renderer/features/ndlb/discover.module.css
-@@ -0,0 +1,1933 @@
+@@ -0,0 +1,1949 @@
 +.page {
 +    display: flex;
 +    flex-direction: column;
@@ -9982,6 +9991,22 @@ index 00000000..43dceff5
 +    cursor: default;
 +    opacity: 0.6;
 +}
++
++/* The fetch state word sits in the row's meta line (not in the 24 px action slot): the lane's own
++   status ("Queued…", "Searching…", "Downloading…") dimmed like the rest of the meta, the failure
++   reason in red. The line ellipsizes it if the row is narrow. */
++.fetchWord,
++.fetchWordError {
++    overflow: hidden;
++    font-size: 0.75rem;
++    white-space: nowrap;
++    text-overflow: ellipsis;
++}
++
++.fetchWordError {
++    color: var(--theme-colors-danger, #e5484d);
++    opacity: 1;
++}
 diff --git a/src/renderer/features/ndlb/dj-sets-page.tsx b/src/renderer/features/ndlb/dj-sets-page.tsx
 new file mode 100644
 index 00000000..0dd77149
@@ -11447,16 +11472,25 @@ index 00000000..6e826923
 +export default DjSetsSection;
 diff --git a/src/renderer/features/ndlb/fetch-button.tsx b/src/renderer/features/ndlb/fetch-button.tsx
 new file mode 100644
-index 00000000..b934bde3
+index 00000000..5f415b7d
 --- /dev/null
 +++ b/src/renderer/features/ndlb/fetch-button.tsx
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,117 @@
 +/**
 + * Download-icon fetch button, used for every song and mix that can be fetched.
 + *
 + * One icon everywhere (⇩ when missing, … while working, ✓ when fetched) instead of a text
 + * "Fetch" button, in the same 24 px slot as the preview and the golden play button.
++ *
++ * The state WORD is a separate piece (`FetchWord`), because the action slot is 24 px wide: it
++ * goes in the row's meta line, where the whole row's width is available to it. Port of tempus
++ * `NdlbFetches.attach` + `NdlbActions.fetching(ctx, act, status)`: the lane's own status
++ * ("Queued…", "Searching…", "Downloading…", the failure reason, "Added, waiting for the
++ * library…") is the registry's word (fetch-registry.ts), so a row reads the same on every screen
++ * and never just sits on a silent glyph.
 + */
++import type { FetchProgress } from '/@/renderer/features/ndlb/fetch-registry';
++
 +import styles from '/@/renderer/features/ndlb/discover.module.css';
 +
 +interface FetchButtonProps {
@@ -11487,6 +11521,72 @@ index 00000000..b934bde3
 +
 +export default FetchButton;
 +
++/**
++ * The word a row shows for its fetch, or '' when the row has nothing to add: a success that
++ * already carries the songId paints the golden play button, so no word is needed for it.
++ */
++export const fetchWord = (state?: FetchProgress): string => {
++    if (!state) {
++        return '';
++    }
++    if (state.state === 'success' && state.songId) {
++        return '';
++    }
++
++    return state.label;
++};
++
++interface FetchActionProps {
++    disabled?: boolean;
++    /** hover text when the row is idle, e.g. "Download <title>" */
++    hint: string;
++    onClick: () => void;
++    /** the registry entry for this track: undefined when nothing was ever asked for it */
++    state?: FetchProgress;
++}
++
++/**
++ * A row's fetch icon. Runs in three states like the tempus row did: ⇩ idle, ⇩ disabled with the
++ * lane's word in the meta line while the job is in flight, and ⇩ back with the reason in red
++ * when it failed (or ✓ "Downloaded" while the library index catches up).
++ */
++export const FetchAction = ({ disabled, hint, onClick, state }: FetchActionProps) => {
++    const pending = state?.state === 'pending';
++    const error = state?.state === 'error';
++    const done = state?.state === 'success';
++    const tip = pending || error ? state?.label || 'Download' : hint;
++
++    return (
++        <button
++            aria-label={tip}
++            className={styles.fetchIconBtn}
++            disabled={disabled || pending || done}
++            onClick={onClick}
++            title={state?.detail || tip}
++            type="button"
++        >
++            {done ? '✓' : '⇩'}
++        </button>
++    );
++};
++
++/** The registry's word for a row's fetch, in the row's meta line (full width, ellipsized there). */
++export const FetchWord = ({ state }: { state?: FetchProgress }) => {
++    const word = fetchWord(state);
++    if (!word) {
++        return null;
++    }
++
++    return (
++        <span
++            className={state?.state === 'error' ? styles.fetchWordError : styles.fetchWord}
++            title={state?.detail || word}
++        >
++            {word}
++        </span>
++    );
++};
++
 +/** Compact "owned, no playable id" mark for row slots (replaces the wide In library badge). */
 +export const InLibraryMark = () => (
 +    <span aria-label="In library" className={styles.inLibMark} title="In library">
@@ -11495,10 +11595,10 @@ index 00000000..b934bde3
 +);
 diff --git a/src/renderer/features/ndlb/fetch-registry.ts b/src/renderer/features/ndlb/fetch-registry.ts
 new file mode 100644
-index 00000000..9feb767e
+index 00000000..30df2b6b
 --- /dev/null
 +++ b/src/renderer/features/ndlb/fetch-registry.ts
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,309 @@
 +/**
 + * ONE in-flight fetch state per track, for the whole renderer process (port of tempus ndlb.60
 + * `NdlbFetches`).
@@ -11524,6 +11624,8 @@ index 00000000..9feb767e
 +import { queryClient } from '/@/renderer/lib/react-query';
 +
 +export interface FetchProgress {
++    /** the lane's own error text (tooltip on a failed row), when it sent one */
++    detail?: string;
 +    label: string;
 +    /** Navidrome song id of the landed track (success): what the golden play button needs */
 +    songId?: string;
@@ -11604,22 +11706,49 @@ index 00000000..9feb767e
 +
 +const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 +
-+const terminal = (res: Job): FetchProgress | null => {
-+    if (res.already || res.status === 'done') {
++/** The lane's own status word, the same wording tempus shows on a row (NdlbActions.fetchLabel). */
++const statusWord = (status?: string): string => {
++    if (status === 'downloading') {
++        return 'Downloading…';
++    }
++    if (status === 'queued') {
++        return 'Queued…';
++    }
++    if (status === 'searching') {
++        return 'Searching…';
++    }
++
++    return 'Fetching…';
++};
++
++/**
++ * A terminal answer, SUCCESS OR FAILURE (tempus NdlbFetches keeps the two apart too: `done` lands
++ * the row, any other terminal state fails it). Reading `done` first is what keeps a `not_found`
++ * from being mistaken for a landed job: the row said "Added, waiting for the library…" for the
++ * whole songId wait before dropping back to the download icon.
++ */
++type Verdict = { detail?: string; label: string; state: 'error' | 'success' };
++
++const verdict = (res: Job): null | Verdict => {
++    if (res.already) {
++        return { label: 'Already in library', state: 'success' };
++    }
++    if (res.status === 'done') {
++        return { label: 'Downloaded', state: 'success' };
++    }
++    // a zero-response search can mean the lane's Soulseek connection flapped
++    if (res.status === 'not_found') {
 +        return {
-+            label: res.already ? 'Already in library' : 'Downloaded',
-+            state: 'success',
++            detail: res.error || undefined,
++            label: 'No results, try again',
++            state: 'error',
 +        };
 +    }
-+    if (res.status === 'not_found') {
-+        // a zero-response search can mean the lane's Soulseek connection flapped
-+        return { label: 'No results, try again', state: 'error' };
-+    }
 +    if (res.status === 'lane_unhealthy') {
-+        return { label: 'Single lane is down', state: 'error' };
++        return { detail: res.error || undefined, label: 'Single lane is down', state: 'error' };
 +    }
 +    if (res.status === 'failed' || res.status === 'interrupted') {
-+        return { label: 'Fetch failed', state: 'error' };
++        return { detail: res.error || undefined, label: 'Fetch failed', state: 'error' };
 +    }
 +
 +    return null;
@@ -11658,15 +11787,19 @@ index 00000000..9feb767e
 +        const started = Date.now();
 +        let doneSince = 0;
 +        let failures = 0;
-+        let done = terminal(first);
++        const firstVerdict = verdict(first);
 +
-+        if (done) {
++        if (firstVerdict) {
++            if (firstVerdict.state === 'error') {
++                report(firstVerdict);
++                return;
++            }
 +            if (first.songId) {
-+                report({ ...done, songId: first.songId });
++                report({ ...firstVerdict, songId: first.songId });
 +                return;
 +            }
 +            if (!first.id) {
-+                report(done);
++                report(firstVerdict);
 +                return;
 +            }
 +            // done, but the library index has not caught up: poll the same job for the songId
@@ -11676,34 +11809,35 @@ index 00000000..9feb767e
 +            report({ label: first.error || 'No job started', state: 'error' });
 +            return;
 +        }
++        // the POST itself answers the lane's first word (queued / searching), so the row never
++        // sits on "Fetching…" while the first poll is still 2 s away
++        report({ label: statusWord(first.status), state: 'pending' });
 +        while (Date.now() - started < TRACK_POLL_LIMIT_MS) {
 +            await sleep(TRACK_POLL_MS);
 +            try {
 +                const job = await fetchTrackJob(target, first.id);
 +                failures = 0;
-+                done = terminal(job);
-+                if (done) {
++                const seen = verdict(job);
++                if (seen) {
++                    if (seen.state === 'error') {
++                        report(seen);
++                        return;
++                    }
 +                    if (job.songId) {
-+                        report({ ...done, songId: job.songId });
++                        report({ ...seen, songId: job.songId });
 +                        return;
 +                    }
 +                    if (!doneSince) {
 +                        doneSince = Date.now();
 +                    }
 +                    if (Date.now() - doneSince > LANDED_SONG_WAIT_MS) {
-+                        report(done);
++                        report(seen);
 +                        return;
 +                    }
 +                    report({ label: 'Added, waiting for the library…', state: 'pending' });
 +                    continue;
 +                }
-+                const label =
-+                    job.status === 'downloading'
-+                        ? 'Downloading…'
-+                        : job.status === 'queued'
-+                          ? 'Queued…'
-+                          : 'Searching…';
-+                report({ label, state: 'pending' });
++                report({ label: statusWord(job.status), state: 'pending' });
 +            } catch (err) {
 +                failures += 1;
 +                if (failures >= TRACK_POLL_MAX_FAILURES) {
@@ -11715,7 +11849,7 @@ index 00000000..9feb767e
 +                }
 +            }
 +        }
-+        put(entry, { label: 'Timed out', state: 'error' });
++        put(entry, { label: 'Still fetching, try again', state: 'error' });
 +    } catch (err) {
 +        put(entry, {
 +            label: err instanceof Error ? err.message : 'Fetch failed',
@@ -11740,7 +11874,7 @@ index 00000000..9feb767e
 +    const entry: Entry = {
 +        artist,
 +        key,
-+        progress: { label: 'Searching…', state: 'pending' },
++        progress: { label: 'Fetching…', state: 'pending' },
 +        startedAt: Date.now(),
 +        title,
 +    };
@@ -15264,10 +15398,10 @@ index 00000000..347c6d26
 +};
 diff --git a/src/renderer/features/ndlb/remix-window.tsx b/src/renderer/features/ndlb/remix-window.tsx
 new file mode 100644
-index 00000000..fb69caee
+index 00000000..963112f4
 --- /dev/null
 +++ b/src/renderer/features/ndlb/remix-window.tsx
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,395 @@
 +/**
 + * Remix window — the desktop counterpart of Tempus' NdlbRemixDialog (the owner's "Remix window"
 + * that pops over the page and lists the remix variants of one track).
@@ -15298,7 +15432,12 @@ index 00000000..fb69caee
 +    loadBridgeTarget,
 +    type RemixItem,
 +} from '/@/renderer/features/ndlb/bridge';
-+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
++import {
++    FetchAction,
++    FetchWord,
++    fetchWord,
++    InLibraryMark,
++} from '/@/renderer/features/ndlb/fetch-button';
 +import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 +import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 +import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
@@ -15420,7 +15559,6 @@ index 00000000..fb69caee
 +    target: BridgeTarget | null;
 +}) => {
 +    const state = useFetchState(target?.baseUrl ?? '', artist, item.title);
-+    const pending = state?.state === 'pending';
 +    const done = state?.state === 'success';
 +    // an owned variant carries its songId (bridge, live): golden play. Just fetched: the
 +    // registry entry's songId. The badge is only for an owned row with no id at all.
@@ -15434,17 +15572,21 @@ index 00000000..fb69caee
 +                    {item.title}
 +                </span>
 +                <span className={styles.songMeta}>
-+                    {[
-+                        item.artist || artist,
-+                        item.album,
-+                        item.durationMs
-+                            ? `${Math.floor(item.durationMs / 60000)}:${String(
-+                                  Math.floor((item.durationMs % 60000) / 1000),
-+                              ).padStart(2, '0')}`
-+                            : '',
-+                    ]
-+                        .filter(Boolean)
-+                        .join(' · ')}
++                    {fetchWord(state) ? (
++                        <FetchWord state={state} />
++                    ) : (
++                        [
++                            item.artist || artist,
++                            item.album,
++                            item.durationMs
++                                ? `${Math.floor(item.durationMs / 60000)}:${String(
++                                      Math.floor((item.durationMs % 60000) / 1000),
++                                  ).padStart(2, '0')}`
++                                : '',
++                        ]
++                            .filter(Boolean)
++                            .join(' · ')
++                    )}
 +                </span>
 +            </div>
 +            <PreviewButton
@@ -15467,19 +15609,16 @@ index 00000000..fb69caee
 +                    <InLibraryMark />
 +                )
 +            ) : (
-+                <FetchButton
-+                    busy={pending}
++                <FetchAction
 +                    hint={`Download ${item.title}`}
 +                    onClick={() => {
 +                        if (target) {
 +                            void startFetch(target, artist, item.title);
 +                        }
 +                    }}
++                    state={state}
 +                />
 +            )}
-+            {state?.state === 'error' ? (
-+                <span className={styles.requestError}>{state.label}</span>
-+            ) : null}
 +        </div>
 +    );
 +};
@@ -16106,10 +16245,10 @@ index 00000000..02d84a3c
 +export default TrackRequestForm;
 diff --git a/src/renderer/features/ndlb/track-row.tsx b/src/renderer/features/ndlb/track-row.tsx
 new file mode 100644
-index 00000000..0e1bfdfc
+index 00000000..64bbf321
 --- /dev/null
 +++ b/src/renderer/features/ndlb/track-row.tsx
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,228 @@
 +/**
 + * One track row, the same everywhere (Discover artist top songs, Charts, the genre dive, the
 + * tracklist panel).
@@ -16131,7 +16270,12 @@ index 00000000..0e1bfdfc
 +    fetchLibPreview,
 +} from '/@/renderer/features/ndlb/bridge';
 +import styles from '/@/renderer/features/ndlb/discover.module.css';
-+import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
++import {
++    FetchAction,
++    FetchWord,
++    fetchWord,
++    InLibraryMark,
++} from '/@/renderer/features/ndlb/fetch-button';
 +import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 +import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 +import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
@@ -16198,8 +16342,6 @@ index 00000000..0e1bfdfc
 +        : lookupOwnedSong(target?.baseUrl ?? '', row.artist || '', row.title);
 +    const playSongId = knownSongId || rememberedSongId || '';
 +    const playable = Boolean(playSongId);
-+    const pending = state?.state === 'pending';
-+    const done = state?.state === 'success';
 +    const canRemix = Boolean(onRemix) && remixEligible(row.durationMs);
 +    const canFetch = Boolean(onFetch) || Boolean(target);
 +
@@ -16255,32 +16397,40 @@ index 00000000..0e1bfdfc
 +                    </span>
 +                )}
 +                <span className={styles.songMeta}>
-+                    {row.artist ? (
-+                        onOpenArtist ? (
-+                            <button
-+                                className={`${styles.textLink} ${styles.metaLink}`}
-+                                onClick={() => onOpenArtist(row.artist as string)}
-+                                title={`Open ${row.artist}: albums, top songs, remixes and DJ sets`}
-+                                type="button"
-+                            >
-+                                {row.artist}
-+                            </button>
-+                        ) : (
-+                            row.artist
-+                        )
-+                    ) : null}
-+                    {row.artist && row.album ? ' · ' : ''}
-+                    {row.album && albumMbid && onOpenAlbum ? (
-+                        <button
-+                            className={`${styles.textLink} ${styles.metaLink}`}
-+                            onClick={() => onOpenAlbum(albumMbid)}
-+                            title={`Open ${row.album}`}
-+                            type="button"
-+                        >
-+                            {row.album}
-+                        </button>
++                    {fetchWord(state) ? (
++                        // the registry's word for this row's fetch takes the meta line: the lane's
++                        // own status while the job runs, the reason when it failed
++                        <FetchWord state={state} />
 +                    ) : (
-+                        row.album || ''
++                        <>
++                            {row.artist ? (
++                                onOpenArtist ? (
++                                    <button
++                                        className={`${styles.textLink} ${styles.metaLink}`}
++                                        onClick={() => onOpenArtist(row.artist as string)}
++                                        title={`Open ${row.artist}: albums, top songs, remixes and DJ sets`}
++                                        type="button"
++                                    >
++                                        {row.artist}
++                                    </button>
++                                ) : (
++                                    row.artist
++                                )
++                            ) : null}
++                            {row.artist && row.album ? ' · ' : ''}
++                            {row.album && albumMbid && onOpenAlbum ? (
++                                <button
++                                    className={`${styles.textLink} ${styles.metaLink}`}
++                                    onClick={() => onOpenAlbum(albumMbid)}
++                                    title={`Open ${row.album}`}
++                                    type="button"
++                                >
++                                    {row.album}
++                                </button>
++                            ) : (
++                                row.album || ''
++                            )}
++                        </>
 +                    )}
 +                </span>
 +            </div>
@@ -16315,17 +16465,13 @@ index 00000000..0e1bfdfc
 +                    // owned but no songId to play: never fall through to Fetch and pull a second copy
 +                    <InLibraryMark />
 +                ) : !hideFetch && canFetch ? (
-+                    <FetchButton
-+                        busy={pending}
-+                        done={done}
++                    <FetchAction
 +                        hint={`Download ${row.title}`}
 +                        onClick={triggerFetch}
++                        state={state}
 +                    />
 +                ) : null}
 +            </span>
-+            {state?.state === 'error' ? (
-+                <span className={styles.requestError}>{state.label}</span>
-+            ) : null}
 +        </div>
 +    );
 +};

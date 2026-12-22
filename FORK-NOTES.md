@@ -6,7 +6,7 @@
 |---|---|
 | upstream | jeffvli/feishin, tag `v1.17.0` |
 | branch | `ndlb` |
-| delta | 58 files, +16,778 / -96 for the source change (`ndlb-feishin.patch`, 17811 lines, 58 file headers; this README, FORK-NOTES, `docs/demo/` and the patch itself are not in the patch) |
+| delta | 58 files, +16,924 / -96 for the source change (`ndlb-feishin.patch`, 17957 lines, 58 file headers; this README, FORK-NOTES, `docs/demo/` and the patch itself are not in the patch) |
 | licence | GPL-3.0, upstream's, unchanged |
 | upstream tree | `src/renderer/features/ndlb/` is the whole new layer (38 files) plus the settings screen (`features/settings/components/ndlb/ndlb-settings.tsx`); 19 upstream files are edited (list below) |
 
