@@ -527,60 +527,6 @@ const DiscoverPage = () => {
 
                     {infoText ? <div className={styles.info}>{infoText}</div> : null}
 
-                    {/* "More like <artist>" ON TOP (tempus ndlb.66): the same block used to sit at
-                        the bottom of this page. The refresh glyph re-runs the bridge's neighbour
-                        fan-out (refresh=1); the plain query is a cache read. */}
-                    <section className={styles.section}>
-                        <div className={styles.sectionTitle}>
-                            <span>More like {seedName || 'this artist'}</span>
-                            <button
-                                aria-label="Refresh more like this"
-                                className={styles.chip}
-                                disabled={!discoverReady || !seedId || similarRefreshing}
-                                onClick={refreshSimilar}
-                                title="Ask the bridge for fresh suggestions (re-runs its neighbour walk)"
-                                type="button"
-                            >
-                                {similarRefreshing ? '…' : '↻'}
-                            </button>
-                            <span className={styles.source}>
-                                fresh from neighbouring artists · musicdb explore
-                            </span>
-                        </div>
-                        {similarError ? (
-                            <div className={styles.requestError}>
-                                Similar songs refresh failed: {similarError}
-                            </div>
-                        ) : null}
-                        {similarSongsQuery.isLoading ? (
-                            <Spinner container size={22} />
-                        ) : similarSongs.length > 0 ? (
-                            <div>
-                                {similarSongs.map((row) => {
-                                    const key = `${row.artist || ''}|${row.title}`;
-                                    return (
-                                        <TrackRow
-                                            key={key}
-                                            onOpenArtist={openArtistName}
-                                            onRemix={(artist, title) =>
-                                                setRemixTarget({ artist, title })
-                                            }
-                                            row={row}
-                                            serverId={serverId}
-                                            target={target}
-                                        />
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <div className={styles.empty}>
-                                {similarSongsQuery.data?.error
-                                    ? `Similar songs failed: ${similarSongsQuery.data.error}`
-                                    : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
-                            </div>
-                        )}
-                    </section>
-
                     <section className={styles.section}>
                         <div className={styles.sectionTitle}>
                             <span>Similar but not obvious</span>
@@ -726,53 +672,106 @@ const DiscoverPage = () => {
                         )}
                     </section>
 
-                    <section className={styles.section}>
-                        <div className={styles.sectionTitle}>
-                            <span>Top songs</span>
-                        </div>
-                        {topSongsQuery.isLoading ? (
-                            <Spinner container size={22} />
-                        ) : topSongsQuery.error ? (
-                            <div className={styles.empty}>
-                                Top songs lookup failed:{' '}
-                                {topSongsQuery.error instanceof Error
-                                    ? topSongsQuery.error.message
-                                    : 'unknown'}
+                    <div className={styles.twoCol}>
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Top songs</span>
                             </div>
-                        ) : topSongs.length > 0 ? (
-                            <div>
-                                {topSongs.map((song) => {
-                                    const key = `top|${song.artist || ''}|${song.title}`;
+                            {topSongsQuery.isLoading ? (
+                                <Spinner container size={22} />
+                            ) : topSongsQuery.error ? (
+                                <div className={styles.empty}>
+                                    Top songs lookup failed:{' '}
+                                    {topSongsQuery.error instanceof Error
+                                        ? topSongsQuery.error.message
+                                        : 'unknown'}
+                                </div>
+                            ) : topSongs.length > 0 ? (
+                                <div>
+                                    {topSongs.map((song) => {
+                                        const key = `top|${song.artist || ''}|${song.title}`;
 
-                                    return (
-                                        <TrackRow
-                                            fetchArtist={song.artist || seedName || ''}
-                                            key={key}
-                                            onOpenArtist={openArtistName}
-                                            onRemix={(artist, title) =>
-                                                setRemixTarget({ artist, title })
-                                            }
-                                            row={{
-                                                album: song.album,
-                                                artist: song.artist,
-                                                cover: song.cover,
-                                                deezerId: song.deezerId,
-                                                durationMs: song.durationMs,
-                                                owned: song.owned,
-                                                preview: song.preview,
-                                                songId: song.songId,
-                                                title: song.title,
-                                            }}
-                                            serverId={serverId}
-                                            target={target}
-                                        />
-                                    );
-                                })}
+                                        return (
+                                            <TrackRow
+                                                fetchArtist={song.artist || seedName || ''}
+                                                key={key}
+                                                onOpenArtist={openArtistName}
+                                                onRemix={(artist, title) =>
+                                                    setRemixTarget({ artist, title })
+                                                }
+                                                row={{
+                                                    album: song.album,
+                                                    artist: song.artist,
+                                                    cover: song.cover,
+                                                    deezerId: song.deezerId,
+                                                    durationMs: song.durationMs,
+                                                    owned: song.owned,
+                                                    preview: song.preview,
+                                                    songId: song.songId,
+                                                    title: song.title,
+                                                }}
+                                                serverId={serverId}
+                                                target={target}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className={styles.empty}>No top songs for this seed.</div>
+                            )}
+                        </section>
+
+                        {/* Kept in its own column at the bottom (the owner's preferred layout); the
+                            refresh glyph re-runs the bridge's neighbour fan-out (refresh=1), a
+                            plain query would be a cache read. */}
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Similar songs</span>
+                                <button
+                                    aria-label="Refresh similar songs"
+                                    className={styles.chip}
+                                    disabled={!discoverReady || !seedId || similarRefreshing}
+                                    onClick={refreshSimilar}
+                                    title="Ask the bridge for fresh suggestions (re-runs its neighbour walk)"
+                                    type="button"
+                                >
+                                    {similarRefreshing ? '…' : '↻'}
+                                </button>
                             </div>
-                        ) : (
-                            <div className={styles.empty}>No top songs for this seed.</div>
-                        )}
-                    </section>
+                            {similarError ? (
+                                <div className={styles.requestError}>
+                                    Similar songs refresh failed: {similarError}
+                                </div>
+                            ) : null}
+                            {similarSongsQuery.isLoading ? (
+                                <Spinner container size={22} />
+                            ) : similarSongs.length > 0 ? (
+                                <div>
+                                    {similarSongs.map((row) => {
+                                        const key = `${row.artist || ''}|${row.title}`;
+                                        return (
+                                            <TrackRow
+                                                key={key}
+                                                onOpenArtist={openArtistName}
+                                                onRemix={(artist, title) =>
+                                                    setRemixTarget({ artist, title })
+                                                }
+                                                row={row}
+                                                serverId={serverId}
+                                                target={target}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className={styles.empty}>
+                                    {similarSongsQuery.data?.error
+                                        ? `Similar songs failed: ${similarSongsQuery.data.error}`
+                                        : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
+                                </div>
+                            )}
+                        </section>
+                    </div>
                 </>
             )}
             {remixTarget ? (

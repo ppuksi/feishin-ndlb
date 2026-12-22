@@ -1,8 +1,9 @@
 /**
  * +5 s "track settled" warm-up (port of tempus ndlb.68/.69 `NdlbPrefetch`), only for the CHEAP
- * per-artist pieces: the "More like <artist>" rail, the remixes of the playing track and the
- * playing artist's page. The heavy Discover seed stays LATCHED (v22 rule), so nothing here ever
- * re-seeds the landing page — these warm-ups only fill query-cache keys the pages already use.
+ * per-artist pieces: the Similar songs rail (bottom of the Discover landing), the remixes of the
+ * playing track and the playing artist's page. The heavy Discover seed stays LATCHED (v22 rule), so
+ * nothing here ever re-seeds the landing page: these warm-ups only fill query-cache keys the pages
+ * already use.
  *
  * Invariants (the two the Android audit cared about):
  *   - the 5 s timer re-arms ONLY for a DIFFERENT track key, and is ignored when the same track is
@@ -66,7 +67,7 @@ const warm = async (myToken: number, song: NowPlaying) => {
 
     const base = target.baseUrl;
 
-    // 1. the "More like <artist>" rail on the Discover landing
+    // 1. the Similar songs rail on the Discover landing
     if (song.artistId) {
         try {
             const res = await fetchSimilarSongs(target, song.artistId, 20);
