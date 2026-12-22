@@ -54,7 +54,7 @@ Every row on these pages comes from the **ndlb bridge**
 (https://github.com/ppuksi/ndlb). Without it the client behaves exactly like upstream
 Feishin. Start the bridge first (its README has the install: clone, fill in `.env`,
 `docker compose up -d --build`), then set the Bridge URL and token below. The full
-field-level contract is `docs/DISCOVER-CONTRACT.md` in the bridge repo.
+field-level contract is [`docs/DISCOVER-CONTRACT.md`](https://github.com/ppuksi/ndlb/blob/main/docs/DISCOVER-CONTRACT.md) in the bridge repo.
 
 ## Configuration
 
