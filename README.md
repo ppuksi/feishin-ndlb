@@ -6,7 +6,7 @@ albums and track requests. Talks to the ndlb bridge.
 
 - Upstream base: `v1.17.0` (the upstream tag, unmodified underneath)
 - Branch: `ndlb`
-- Diff: 58 files, +16,778 / -96 against the upstream tag for the source change
+- Diff: 58 files, +16,924 / -96 against the upstream tag for the source change
   (`ndlb-feishin.patch`, i.e. `git diff v1.17.0..HEAD` minus this README, FORK-NOTES, the patch
   itself and `docs/demo/`; the docs live in one commit on the branch)
 - Licence: GPL-3.0 (upstream's licence, kept)
