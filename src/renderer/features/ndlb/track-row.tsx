@@ -81,7 +81,9 @@ export const TrackRow = ({
     // list payload may still say owned:false (its per-artist map is cached), so the row must not
     // fall back to the download button when the page is opened again
     const knownSongId = fetchedSongId || row.songId;
-    const rememberedSongId = knownSongId ? '' : lookupOwnedSong(row.artist || '', row.title);
+    const rememberedSongId = knownSongId
+        ? ''
+        : lookupOwnedSong(target?.baseUrl ?? '', row.artist || '', row.title);
     const playSongId = knownSongId || rememberedSongId || '';
     const playable = Boolean(playSongId);
     const pending = state?.state === 'pending';

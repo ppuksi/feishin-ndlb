@@ -1070,7 +1070,7 @@ button.albumCoverBox:not(:disabled) {
 }
 
 /* Two parallel columns for long row lists (Top Lists charts, the DJ Sets library list) and for
-   two side-by-side sections (Discover: Top songs | Similar songs). Down-then-across: column 1
+   two side-by-side sections (Discover: Similar songs | Top songs). Down-then-across: column 1
    holds the first half, column 2 the second (see splitColumns in mix-utils.ts). */
 .twoCol {
     display: grid;

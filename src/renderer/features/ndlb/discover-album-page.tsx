@@ -90,7 +90,8 @@ const AlbumTrackRow = ({
     const done = state?.state === 'success';
     const fetchedSongId = done ? state?.songId || '' : '';
     const knownSongId = fetchedSongId || track.songId;
-    const playSongId = knownSongId || lookupOwnedSong(artistName, track.title) || '';
+    const playSongId =
+        knownSongId || lookupOwnedSong(target?.baseUrl ?? '', artistName, track.title) || '';
     const ownedNow = Boolean(track.owned || playSongId);
 
     return (

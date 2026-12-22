@@ -64,7 +64,8 @@ const SearchTrackRow = ({
     const done = state?.state === 'success';
     const fetchedSongId = done ? state?.songId || '' : '';
     const knownSongId = fetchedSongId || row.songId;
-    const playSongId = knownSongId || lookupOwnedSong(row.artist || '', row.title) || '';
+    const playSongId =
+        knownSongId || lookupOwnedSong(target.baseUrl, row.artist || '', row.title) || '';
     const ownedNow = Boolean(row.owned || playSongId);
 
     return (

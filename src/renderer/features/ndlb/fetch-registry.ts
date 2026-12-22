@@ -126,9 +126,14 @@ const terminal = (res: Job): FetchProgress | null => {
 
 /** A landed fetch: remember the id on this client and refresh the cached ndlb payloads so the
  * row (and the next visit of the page) reports the song as owned. */
-const landed = (artist: string, title: string, progress: FetchProgress): FetchProgress => {
+const landed = (
+    baseUrl: string,
+    artist: string,
+    title: string,
+    progress: FetchProgress,
+): FetchProgress => {
     if (progress.state === 'success' && progress.songId) {
-        rememberOwnedSong(artist, title, progress.songId);
+        rememberOwnedSong(baseUrl, artist, title, progress.songId);
         void queryClient.invalidateQueries({ queryKey: ['ndlb', 'artist'] });
         void queryClient.invalidateQueries({ queryKey: ['ndlb', 'top-songs'] });
         void queryClient.invalidateQueries({ queryKey: ['ndlb', 'album'] });
@@ -145,7 +150,7 @@ const landed = (artist: string, title: string, progress: FetchProgress): FetchPr
  */
 const runJob = async (target: BridgeTarget, entry: Entry): Promise<void> => {
     const { artist, title } = entry;
-    const report = (next: FetchProgress) => put(entry, landed(artist, title, next));
+    const report = (next: FetchProgress) => put(entry, landed(target.baseUrl, artist, title, next));
 
     try {
         const first = await requestTrack(target, artist, title);

@@ -27,6 +27,14 @@ const norm = (value: string) =>
         .replace(/\s+/g, ' ')
         .trim();
 
+/**
+ * A remembered song belongs to ONE bridge: a song id from an old bridge base URL is meaningless
+ * on a new one (same class of bug the fetch registry's base-URL key prevents), so the base URL is
+ * part of the key. A row that has not resolved its target yet (empty base URL) finds nothing,
+ * which is the safe answer.
+ */
+const entryKey = (baseUrl: string, title: string) => `${norm(baseUrl)}|${norm(title)}`;
+
 let rawSnapshot: null | string = null;
 let snapshot: OwnedMap = {};
 
@@ -58,13 +66,18 @@ const writeMap = (map: OwnedMap) => {
     }
 };
 
-export function rememberOwnedSong(artist: string, title: string, songId: string): void {
+export function rememberOwnedSong(
+    baseUrl: string,
+    artist: string,
+    title: string,
+    songId: string,
+): void {
     if (!songId || !title) {
         return;
     }
 
     const map = { ...readMap() };
-    map[norm(title)] = { artist: artist || '', at: Date.now(), songId };
+    map[entryKey(baseUrl, title)] = { artist: artist || '', at: Date.now(), songId };
 
     const keys = Object.keys(map);
 
@@ -89,12 +102,12 @@ const sameArtist = (a: string, b: string) => {
     return left === right || left.includes(right) || right.includes(left);
 };
 
-export function lookupOwnedSong(artist: string, title: string): string {
+export function lookupOwnedSong(baseUrl: string, artist: string, title: string): string {
     if (!title) {
         return '';
     }
 
-    const entry = readMap()[norm(title)];
+    const entry = readMap()[entryKey(baseUrl, title)];
 
     if (!entry?.songId) {
         return '';
