@@ -13,7 +13,7 @@
  * `/mix-job`).
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -23,9 +23,11 @@ import {
     bridgeCoverUrl,
     type BridgeTarget,
     type DiscoverAlbum,
+    fetchAlbumDetail,
     fetchArtistById,
     fetchArtistDetail,
     fetchGigs,
+    fetchNamePreview,
     fetchTopSongs,
     loadBridgeTarget,
     loadGigsBase,
@@ -35,8 +37,14 @@ import {
 import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
 import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
-import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
+import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
+import {
+    RemixRButton,
+    type RemixTarget,
+    RemixWindow,
+} from '/@/renderer/features/ndlb/remix-window';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
+import { queryClient } from '/@/renderer/lib/react-query';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -321,6 +329,64 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
         staleTime: 30 * 60 * 1000,
     });
     const topSongs = topSongsQuery.data?.songs ?? [];
+
+    // Background warm-up of the album details as soon as the discography lands (owner ask):
+    // the missing albums first, then the singles of the page (all of them once Show all is on),
+    // one request at a time with a small gap so the bridge's MusicBrainz queue stays polite.
+    // Same query key the album page reads (['ndlb','album', base, mbid, 0]) — opening any album
+    // then paints instantly instead of waiting for MusicBrainz.
+    const prefetchKey = useMemo(() => {
+        if (!data || !target?.baseUrl) {
+            return '';
+        }
+        const missing = (data.discography ?? [])
+            .filter((a) => !a.owned && a.mbid)
+            .map((a) => a.mbid);
+        const singleList = data.singles ?? [];
+        const shown = showAllSingles ? singleList : singleList.slice(0, SINGLES_PAGE);
+        const mbids = [...missing, ...shown.filter((a) => a.mbid).map((a) => a.mbid)];
+
+        return mbids.length ? [target.baseUrl, ...mbids].join('|') : '';
+    }, [data, showAllSingles, target?.baseUrl]);
+
+    useEffect(() => {
+        if (!prefetchKey || !target) {
+            return;
+        }
+        const [base, ...mbids] = prefetchKey.split('|');
+        let cancelled = false;
+
+        const run = async () => {
+            for (const mbid of mbids) {
+                if (cancelled) {
+                    return;
+                }
+                const key = ['ndlb', 'album', base, mbid, 0];
+                if (queryClient.getQueryData(key)) {
+                    continue;
+                }
+                try {
+                    await queryClient.prefetchQuery({
+                        queryFn: ({ signal }) => fetchAlbumDetail(target, mbid, { signal }),
+                        queryKey: key,
+                        staleTime: 5 * 60 * 1000,
+                    });
+                } catch {
+                    /* a warm-up failure is never a user-visible error */
+                }
+                if (cancelled) {
+                    return;
+                }
+                await new Promise((resolve) => window.setTimeout(resolve, 200));
+            }
+        };
+
+        void run();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [prefetchKey, target]);
 
     // Unresolved library credit (no MusicBrainz match): show what the library holds for it
     // instead of a dead-end message.
@@ -1043,6 +1109,28 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                                     .join(' · ')}
                                             </span>
                                         </div>
+                                        {target ? (
+                                            <PreviewButton
+                                                lazy={() =>
+                                                    fetchNamePreview(
+                                                        target,
+                                                        artistName,
+                                                        single.title,
+                                                    )
+                                                }
+                                                maxSeconds={30}
+                                                title={single.title}
+                                            />
+                                        ) : null}
+                                        <RemixRButton
+                                            onOpen={() =>
+                                                setRemixTarget({
+                                                    artist: artistName,
+                                                    title: single.title,
+                                                })
+                                            }
+                                            title={single.title}
+                                        />
                                         {single.owned ? (
                                             single.albumId && serverId ? (
                                                 <LibraryAlbumPlayButton

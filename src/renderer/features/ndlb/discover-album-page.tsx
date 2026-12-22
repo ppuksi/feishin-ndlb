@@ -20,6 +20,9 @@ import {
     type BridgeTarget,
     type DiscoverTrack,
     fetchAlbumDetail,
+    fetchArtistDetail,
+    fetchLibPreview,
+    fetchNamePreview,
     fetchSimilarAlbums,
     loadBridgeTarget,
     requestMissingAlbum,
@@ -35,6 +38,7 @@ import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-regis
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
+import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 import {
     remixEligible,
     RemixRButton,
@@ -113,6 +117,17 @@ const AlbumTrackRow = ({
             {remixEligible(track.lengthMs) ? (
                 <RemixRButton onOpen={() => onRemix(artistName, track.title)} title={track.title} />
             ) : null}
+            <PreviewButton
+                lazy={
+                    target
+                        ? playSongId
+                            ? () => fetchLibPreview(target, playSongId)
+                            : () => fetchNamePreview(target, artistName, track.title)
+                        : undefined
+                }
+                maxSeconds={30}
+                title={track.title}
+            />
             {ownedNow ? (
                 playSongId ? (
                     <LibraryPlayButton
@@ -204,6 +219,76 @@ const DiscoverAlbumPage = () => {
         staleTime: 30 * 60 * 1000,
     });
     const similarAlbums = similarQuery.data?.items ?? [];
+
+    // Chronological album stepping (owner ask): the artist's discography + singles in release
+    // order, so Left/Right on an album page walks the catalogue like flipping sleeves. The
+    // artist detail is the same query the catalogue page uses, so it is usually already cached.
+    const navArtistMbid = album?.artistMbid || '';
+    const artistNavQuery = useQuery({
+        enabled: !!target && !!navArtistMbid && server?.type === ServerType.NAVIDROME,
+        queryFn: ({ signal }) =>
+            fetchArtistDetail(target as BridgeTarget, navArtistMbid, { signal }),
+        queryKey: ['ndlb', 'artist', target?.baseUrl, `mb:${navArtistMbid}`, 0],
+        retry: 1,
+        staleTime: 5 * 60 * 1000,
+    });
+
+    const albumOrder = useMemo(() => {
+        const rows = [
+            ...(artistNavQuery.data?.discography ?? []),
+            ...(artistNavQuery.data?.singles ?? []),
+        ];
+        const unique = new Map<string, { mbid: string; title: string; year: string }>();
+        for (const row of rows) {
+            if (row.mbid && !unique.has(row.mbid)) {
+                unique.set(row.mbid, { mbid: row.mbid, title: row.title, year: row.year || '' });
+            }
+        }
+        return [...unique.values()].sort(
+            (a, b) =>
+                (Number(a.year) || 9999) - (Number(b.year) || 9999) ||
+                a.title.localeCompare(b.title),
+        );
+    }, [artistNavQuery.data]);
+
+    const albumIndex = albumOrder.findIndex((a) => a.mbid === rgMbid);
+    const prevAlbum = albumIndex > 0 ? albumOrder[albumIndex - 1] : null;
+    const nextAlbum =
+        albumIndex >= 0 && albumIndex < albumOrder.length - 1 ? albumOrder[albumIndex + 1] : null;
+
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (
+                event.defaultPrevented ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey
+            ) {
+                return;
+            }
+            const el = event.target as HTMLElement | null;
+            if (
+                el &&
+                (el.tagName === 'INPUT' ||
+                    el.tagName === 'TEXTAREA' ||
+                    el.tagName === 'SELECT' ||
+                    el.isContentEditable)
+            ) {
+                return;
+            }
+            if (event.key === 'ArrowLeft' && prevAlbum) {
+                event.preventDefault();
+                navigate(generatePath(AppRoute.DISCOVER_ALBUM, { rgMbid: prevAlbum.mbid }));
+            } else if (event.key === 'ArrowRight' && nextAlbum) {
+                event.preventDefault();
+                navigate(generatePath(AppRoute.DISCOVER_ALBUM, { rgMbid: nextAlbum.mbid }));
+            }
+        };
+        window.addEventListener('keydown', onKey);
+
+        return () => window.removeEventListener('keydown', onKey);
+    }, [navigate, nextAlbum, prevAlbum]);
 
     const openArtist = useCallback(
         (artistMbid: string) => {
@@ -350,6 +435,54 @@ const DiscoverAlbumPage = () => {
                 </div>
                 <div className={styles.detailMeta}>
                     <div className={styles.title}>{album.title}</div>
+                    {prevAlbum || nextAlbum ? (
+                        <div className={styles.albumNav}>
+                            <button
+                                className={styles.albumNavBtn}
+                                disabled={!prevAlbum}
+                                onClick={() =>
+                                    prevAlbum &&
+                                    navigate(
+                                        generatePath(AppRoute.DISCOVER_ALBUM, {
+                                            rgMbid: prevAlbum.mbid,
+                                        }),
+                                    )
+                                }
+                                title={
+                                    prevAlbum
+                                        ? `Previous in ${artistName || 'this artist'}'s catalogue: ${prevAlbum.title}${
+                                              prevAlbum.year ? ` (${prevAlbum.year})` : ''
+                                          } — or press ←`
+                                        : 'Earliest release in this catalogue'
+                                }
+                                type="button"
+                            >
+                                ‹ Prev
+                            </button>
+                            <button
+                                className={styles.albumNavBtn}
+                                disabled={!nextAlbum}
+                                onClick={() =>
+                                    nextAlbum &&
+                                    navigate(
+                                        generatePath(AppRoute.DISCOVER_ALBUM, {
+                                            rgMbid: nextAlbum.mbid,
+                                        }),
+                                    )
+                                }
+                                title={
+                                    nextAlbum
+                                        ? `Next in ${artistName || 'this artist'}'s catalogue: ${nextAlbum.title}${
+                                              nextAlbum.year ? ` (${nextAlbum.year})` : ''
+                                          } — or press →`
+                                        : 'Latest release in this catalogue'
+                                }
+                                type="button"
+                            >
+                                Next ›
+                            </button>
+                        </div>
+                    ) : null}
                     {artistName ? (
                         <div className={styles.detailSub}>
                             {artistMbid ? (
@@ -370,9 +503,19 @@ const DiscoverAlbumPage = () => {
                     {album.tags && album.tags.length > 0 ? (
                         <div className={styles.chipRow}>
                             {album.tags.map((tag) => (
-                                <span className={styles.tagChip} key={tag}>
+                                <button
+                                    className={styles.tagButton}
+                                    key={tag}
+                                    onClick={() =>
+                                        navigate(
+                                            `${AppRoute.DISCOVER_TAG}?tag=${encodeURIComponent(tag)}`,
+                                        )
+                                    }
+                                    title={`Explore ${tag}`}
+                                    type="button"
+                                >
                                     {tag}
-                                </span>
+                                </button>
                             ))}
                         </div>
                     ) : null}

@@ -1,17 +1,28 @@
 /**
  * Discover tag page (/discover/tag?tag=...) — a genre dive.
  *
- * A MusicBrainz tag on an artist page ("hard trance", "big room house", "dutch trance") is a
- * button and lands here. What the page shows:
- *  - Top tracks: the genre's chart lane (Deezer / Beatport / Traxsource top list), rendered
- *    with the SAME TrackRow as Discover and Charts: cover, clickable title/artist, golden R,
- *    preview, golden play when owned, Fetch when not;
- *  - Top artists in this genre: tallied from that chart's tracks. NOT the MusicBrainz tag
- *    search: MB tags list "Various Artists", Prince and Queen under "house" (the owner called it
- *    out) — the chart tells who actually makes the genre right now;
- *  - Similar genres (musicdb tag co-occurrence), New in this tag (releases, last 180 days) and
- *    chart movers.
- * An unmapped tag with no hub data says so instead of showing a dead page.
+ * A MusicBrainz tag on an artist or album page ("hard trance", "gabber", "hardcore techno") is a
+ * button and lands here. It must NEVER be a dead end: the bridge's /genre-hub already carries
+ * the artists tagged with it, the similar genres and occasionally chart movers, so the page
+ * renders whatever exists, in this order (Vera design, 2026-12-22):
+ *
+ *  1. Top tracks — the genre's chart lane (Deezer / Hardstyle.com / Beatport / Traxsource top
+ *     list), rendered with the SAME TrackRow as Discover and Charts.
+ *  2. Artists in <tag> — the hub's tagged artists (owned tick, album count), falling back to the
+ *     MusicBrainz tag probe (/genre) when the hub has none yet; every chip opens the artist page.
+ *  3. Similar genres — musicdb tag co-occurrence, the escape hatch out of a narrow tag.
+ *  4. New in this tag — releases, last 180 days.
+ *  5. Hot · chart movers — ONLY when there are movers to show.
+ *
+ * Chart-lane resolution (a tag spelled differently than the lane table):
+ *   (a) the exact TAG_CHART_ALIASES hit;
+ *   (b) a whole-word rule over the tag (rawstyle/hardstyle → Hardstyle.com Top 100;
+ *       gabber/hardcore/uptempo/terror/speedcore/frenchcore → Hardstyle.com Hardcore Top 100);
+ *   (c) ONE hop through the hub's similar genres (best lift first) resolving by (a) or (b);
+ *   (d) no lane — the page still shows the artists / similar genres it has.
+ *
+ * Bridge-internal prose (hot.note, top-level note, "chart movers for … on <date>", "still being
+ * mapped … queued") is NEVER rendered: a state that needs saying is said in product language.
  */
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -66,10 +77,88 @@ const TAG_CHART_ALIASES: Record<string, { genre: string; label: string }> = {
     'vocal trance': { genre: 'trance', label: 'Trance' },
 };
 
-interface GenreArtist {
+/**
+ * Whole-word rules for the tags the alias table does not spell out. Tokens, not substrings:
+ * "hard techno" must not resolve to the hardcore family. Order matters — the hardstyle family
+ * is checked first because "rawstyle" would otherwise be caught by nothing, and "hardstyle"
+ * contains "hardcore" only in spirit.
+ */
+const TAG_WORD_LANES: { genre: string; label: string; words: string[] }[] = [
+    {
+        genre: 'hardstyle-com',
+        label: 'Hardstyle.com Top 100',
+        words: ['hardstyle', 'rawstyle', 'rawphoric'],
+    },
+    {
+        genre: 'hardcore-com',
+        label: 'Hardstyle.com Hardcore Top 100',
+        words: ['gabber', 'hardcore', 'uptempo', 'terror', 'speedcore', 'frenchcore'],
+    },
+];
+
+const tagTokens = (value: string): string[] =>
+    value
+        .trim()
+        .toLowerCase()
+        .split(/[\s\-/&,+]+/)
+        .filter(Boolean);
+
+const resolveAlias = (tag: string): undefined | { genre: string; label: string } =>
+    TAG_CHART_ALIASES[tag.trim().toLowerCase()];
+
+const resolveWordLane = (tag: string): undefined | { genre: string; label: string } => {
+    const tokens = tagTokens(tag);
+    for (const rule of TAG_WORD_LANES) {
+        if (rule.words.some((word) => tokens.includes(word))) {
+            return { genre: rule.genre, label: rule.label };
+        }
+    }
+
+    return undefined;
+};
+
+interface Lane {
+    genre: string;
+    label: string;
+    /** the similar genre the lane was borrowed from (one hop only) */
+    via?: string;
+}
+
+/** exact alias -> whole-word rule -> ONE hop through the hub's similar genres (best lift first). */
+const resolveLane = (
+    rawTag: string,
+    similar?: { lift?: number; tag?: string }[],
+): Lane | undefined => {
+    const exact = resolveAlias(rawTag);
+    if (exact) {
+        return exact;
+    }
+    const word = resolveWordLane(rawTag);
+    if (word) {
+        return word;
+    }
+    const sorted = [...(similar ?? [])].sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0));
+    for (const sg of sorted) {
+        const tag = sg.tag || '';
+
+        if (!tag) {
+            continue;
+        }
+        const hit = resolveAlias(tag) || resolveWordLane(tag);
+
+        if (hit) {
+            return { ...hit, via: tag };
+        }
+    }
+
+    return undefined;
+};
+
+interface GenreArtistChip {
+    albumCount?: number;
+    mbid: string;
     name: string;
     owned: boolean;
-    tracks: number;
 }
 
 /** Chart source slug -> readable label (the lane names are internal). */
@@ -136,8 +225,11 @@ const DiscoverTagPage = () => {
         staleTime: 30 * 60 * 1000,
     });
 
-    const mapped = TAG_CHART_ALIASES[tag.trim().toLowerCase()];
-    const mappedGenre = mapped?.genre || '';
+    const lane = useMemo(
+        () => resolveLane(tag, hubQuery.data?.similar_genres),
+        [hubQuery.data?.similar_genres, tag],
+    );
+    const mappedGenre = lane?.genre || '';
 
     const chartQuery = useQuery({
         enabled: canQuery && !!mappedGenre,
@@ -148,12 +240,19 @@ const DiscoverTagPage = () => {
     });
 
     const openArtist = useCallback(
-        (artist?: string) => {
-            const name = (artist || '').trim();
-            if (!name) {
+        (name?: string) => {
+            const trimmed = (name || '').trim();
+            if (!trimmed) {
                 return;
             }
-            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
+            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(trimmed)}`);
+        },
+        [navigate],
+    );
+
+    const openArtistMbid = useCallback(
+        (mbid: string) => {
+            navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid }));
         },
         [navigate],
     );
@@ -163,27 +262,28 @@ const DiscoverTagPage = () => {
         [chartQuery.data?.items],
     );
 
-    // Who actually makes this genre: tallied from the chart rows (name -> track count + owned).
-    const genreArtists = useMemo<GenreArtist[]>(() => {
-        const tally = new Map<string, GenreArtist>();
-        for (const row of chartItems) {
-            const name = (row.artist || '').trim();
-            if (!name) {
-                continue;
-            }
-            const keyName = name.toLowerCase();
-            const hit = tally.get(keyName);
-            if (hit) {
-                hit.tracks += 1;
-                hit.owned = hit.owned || Boolean(row.owned);
-            } else {
-                tally.set(keyName, { name, owned: Boolean(row.owned), tracks: 1 });
-            }
+    // Artists tagged with this genre: the hub's list (warm, curated) or the MusicBrainz tag
+    // probe's (cold fallback). The hub is richer when warm (gabber: 12 vs 10).
+    const genreArtists = useMemo<GenreArtistChip[]>(() => {
+        const hubArtists = hubQuery.data?.artists ?? [];
+        if (hubArtists.length > 0) {
+            return hubArtists
+                .filter((a) => a.name)
+                .map((a) => ({
+                    albumCount: a.albumCount,
+                    mbid: a.mbid || '',
+                    name: a.name || '',
+                    owned: Boolean(a.owned),
+                }));
         }
-        return [...tally.values()]
-            .sort((a, b) => b.tracks - a.tracks || a.name.localeCompare(b.name))
-            .slice(0, 12);
-    }, [chartItems]);
+
+        return (query.data?.artists ?? []).map((a) => ({
+            albumCount: a.albumCount,
+            mbid: a.mbid || '',
+            name: a.name,
+            owned: Boolean(a.owned),
+        }));
+    }, [hubQuery.data?.artists, query.data?.artists]);
 
     if (server?.type !== ServerType.NAVIDROME) {
         return (
@@ -213,13 +313,17 @@ const DiscoverTagPage = () => {
 
     const hub = hubQuery.data;
     const hubNew = hub?.new ?? [];
-    const hubGenres = hub?.similar_genres ?? [];
+    const hubGenres = [...(hub?.similar_genres ?? [])].sort(
+        (a, b) => (b.lift ?? 0) - (a.lift ?? 0),
+    );
     const hubMovers = hub?.hot?.movers ?? [];
     const hasAnything =
-        Boolean(mapped) ||
+        Boolean(lane) ||
+        genreArtists.length > 0 ||
         hubNew.length > 0 ||
         hubGenres.length > 0 ||
         hubMovers.length > 0 ||
+        chartItems.length > 0 ||
         (query.data?.count ?? 0) > 0;
 
     return (
@@ -228,21 +332,25 @@ const DiscoverTagPage = () => {
                 <div className={styles.heading}>
                     <div className={styles.title}>{tag}</div>
                     <div className={styles.source}>
-                        {mapped
-                            ? `genre dive · Top tracks from the ${mapped.label} chart`
+                        {lane
+                            ? `genre dive · Top tracks from the ${lane.label} chart${
+                                  lane.via ? ` (via ${lane.via})` : ''
+                              }`
                             : 'genre dive'}
                     </div>
                 </div>
             </div>
 
-            {mapped ? (
+            {lane ? (
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
-                        <span>Top tracks · {mapped.label}</span>
+                        <span>Top tracks · {lane.label}</span>
                         <span className={styles.source}>
-                            {chartQuery.data?.source
-                                ? `via ${chartSourceLabel(chartQuery.data.source)}`
-                                : 'via the chart lane'}
+                            {lane.via
+                                ? `mapped through “${lane.via}”`
+                                : chartQuery.data?.source
+                                  ? `via ${chartSourceLabel(chartQuery.data.source)}`
+                                  : 'via the chart lane'}
                         </span>
                     </div>
                     {chartQuery.isLoading ? (
@@ -283,19 +391,23 @@ const DiscoverTagPage = () => {
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>Artists in {tag}</span>
-                        <span className={styles.source}>from the top tracks above</span>
+                        <span className={styles.source}>tagged with this genre</span>
                     </div>
                     <div className={styles.chipRow}>
                         {genreArtists.map((a) => (
                             <button
                                 className={styles.chip}
-                                key={a.name}
-                                onClick={() => openArtist(a.name)}
+                                key={a.mbid || a.name}
+                                onClick={() =>
+                                    a.mbid ? openArtistMbid(a.mbid) : openArtist(a.name)
+                                }
                                 title={`Open ${a.name}: albums, top songs, remixes and DJ sets`}
                                 type="button"
                             >
                                 {a.name}
-                                {a.tracks > 1 ? ` · ${a.tracks}` : ''}
+                                {a.albumCount
+                                    ? ` · ${a.albumCount} album${a.albumCount === 1 ? '' : 's'}`
+                                    : ''}
                                 {a.owned ? ' ★' : ''}
                             </button>
                         ))}
@@ -321,6 +433,7 @@ const DiscoverTagPage = () => {
                                         )}`,
                                     )
                                 }
+                                title={`Explore ${g.tag}`}
                                 type="button"
                             >
                                 {g.tag}
@@ -394,43 +507,47 @@ const DiscoverTagPage = () => {
                 </section>
             ) : null}
 
-            {hubMovers.length > 0 || hub?.hot?.note ? (
+            {hubMovers.length > 0 ? (
                 <section className={styles.section}>
                     <div className={styles.sectionTitle}>
                         <span>Hot</span>
                         <span className={styles.source}>chart movers</span>
                     </div>
-                    {hubMovers.length > 0 ? (
-                        <div className={styles.songList}>
-                            {hubMovers.map((m, i) => (
-                                <div
-                                    className={styles.trackRow}
-                                    key={`${m.title || m.artist}-${i}`}
-                                >
-                                    <div className={styles.trackCoverEmpty} />
-                                    <div className={styles.songCols}>
-                                        <span className={styles.songName}>
-                                            {m.title || m.artist}
-                                        </span>
-                                        <span className={styles.songMeta}>
-                                            {[m.artist, m.rank ? `#${m.rank}` : '']
-                                                .filter(Boolean)
-                                                .join(' · ')}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className={styles.info}>{hub?.hot?.note}</div>
-                    )}
+                    <div className={styles.songList}>
+                        {hubMovers.map((m, i) => (
+                            <TrackRow
+                                key={`${m.title || m.artist}-${i}`}
+                                onOpenArtist={openArtist}
+                                onRemix={(artist, title) => setRemixTarget({ artist, title })}
+                                row={{
+                                    album: m.label,
+                                    artist: m.artist,
+                                    cover: m.cover,
+                                    deezerId: m.deezerId,
+                                    owned: m.owned,
+                                    rank: m.rank,
+                                    songId: m.songId,
+                                    title: m.title || m.artist || '',
+                                }}
+                                serverId={server?.id}
+                                target={target}
+                            />
+                        ))}
+                    </div>
                 </section>
             ) : null}
 
-            {!hasAnything && !query.isLoading && !hubQuery.isLoading ? (
-                <div className={styles.empty}>
-                    No source knows the tag “{tag}”. Try a wider tag (hardstyle, trance, house,
-                    techno) or search the artist on the Discover tab.
+            {!hasAnything && (hubQuery.isLoading || query.isLoading) ? (
+                <div className={styles.info}>
+                    <Spinner container size={22} /> Looking up “{tag}”…
+                </div>
+            ) : null}
+
+            {!lane && chartItems.length === 0 && hubQuery.isFetched && !hasAnything ? (
+                <div className={styles.info}>
+                    No chart lane for “{tag}” yet and nothing tagged with it is known so far. Try a
+                    wider genre (hardstyle, hardcore, trance, house, techno) or open an artist from
+                    Discover.
                     <Button onClick={() => query.refetch()} size="xs" variant="subtle">
                         Retry
                     </Button>

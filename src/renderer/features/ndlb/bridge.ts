@@ -569,6 +569,43 @@ export const fetchFreshPreview = async (
     }
 };
 
+/**
+ * 30 s preview for a track we only know by NAME (album tracklist rows, discography single rows):
+ * Deezer track search on "<artist> <title>" and the first hit's preview URL. Used by the preview
+ * button of rows that carry no preview/deezerId of their own; never throws (a failed lookup is
+ * simply "no preview").
+ */
+export const fetchNamePreview = async (
+    target: BridgeTarget,
+    artist: string,
+    title: string,
+): Promise<null | string> => {
+    const query = `${artist} ${title}`.trim();
+
+    if (!query) {
+        return null;
+    }
+
+    try {
+        const res = await searchTracks(target, query, 4);
+        const items = res.items ?? [];
+        const wanted = title.trim().toLowerCase();
+        const hit =
+            items.find((it) => (it.title || '').trim().toLowerCase() === wanted) || items[0];
+
+        if (!hit) {
+            return null;
+        }
+        if (hit.preview) {
+            return hit.preview;
+        }
+
+        return hit.deezerId ? await fetchFreshPreview(target, hit.deezerId) : null;
+    } catch {
+        return null;
+    }
+};
+
 export interface MoverItem {
     artist?: string;
     change?: 'new' | number;
@@ -1440,11 +1477,13 @@ export const fetchArtistById = async (
 };
 
 export interface GenreArtist {
+    albumCount?: number;
     area?: string;
     country?: string;
     disambiguation?: string;
     mbid: string;
     name: string;
+    owned?: boolean;
     score?: number;
     tags?: string[];
     type?: string;
@@ -1550,6 +1589,19 @@ export const fetchSimilarAlbums = async (
     return ((await res.json()) ?? { items: [] }) as SimilarAlbumsResponse;
 };
 
+export interface GenreHubMover {
+    artist?: string;
+    change?: string;
+    cover?: string;
+    deezerId?: string;
+    label?: string;
+    owned?: boolean;
+    prevRank?: null | number;
+    rank?: number;
+    songId?: string;
+    title?: string;
+}
+
 export interface GenreHubNewRelease {
     albumId?: null | string;
     artist?: string;
@@ -1562,11 +1614,24 @@ export interface GenreHubNewRelease {
 }
 
 export interface GenreHubResponse {
-    artists?: { albumCount?: number; mbid?: string; name?: string; owned?: boolean }[];
+    artists?: {
+        albumCount?: number;
+        mbid?: string;
+        name?: string;
+        owned?: boolean;
+        reason?: string;
+    }[];
     cached?: boolean;
     error?: string;
-    hot?: { movers?: { artist?: string; rank?: number; title?: string }[]; note?: string };
+    hot?: {
+        movers?: GenreHubMover[];
+        /** bridge-owned internal prose: never render it in the UI */
+        note?: string;
+        rising?: GenreHubMover[];
+    };
     new?: GenreHubNewRelease[];
+    /** bridge-owned internal prose: never render it in the UI */
+    note?: string;
     pending?: boolean;
     similar_genres?: { co?: number; lift?: number; tag?: string }[];
     tag?: string;

@@ -322,7 +322,7 @@ export const NdlbSettings = memo(() => {
                 />
             ),
             description:
-                'When off, the Discover, Top Lists, DJ Sets and Gigs pages are hidden and the client behaves like stock Feishin.',
+                'When off, the ndlb pages (Discover, Top Lists, DJ Sets) never call the bridge and say "No bridge configured"; the client behaves like stock Feishin. Gigs & Festivals is separate: it only needs its own API base below.',
             title: 'Enable the ndlb layer',
         },
         {
@@ -379,7 +379,7 @@ export const NdlbSettings = memo(() => {
                 />
             ),
             description:
-                'Optional. Base URL of the ndlb gigs service. Leave empty to hide the Gigs & Festivals page.',
+                'Optional. Base URL of the ndlb gigs service (its own port — the bridge has no /gigs route). Leave it empty and the Gigs & Festivals page says no gigs service is configured.',
             title: 'Gigs API base',
         },
         {

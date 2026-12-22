@@ -363,9 +363,46 @@
 .detail-columns,
 .detailColumns {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--theme-spacing-lg);
     align-items: start;
+}
+
+/* Missing albums | Top songs: the album cards stretch to fill their column so the Top songs
+   panel starts at the album grid's right edge (the same gap as Singles & EPs | DJ sets) instead
+   of leaving a hole between a fixed-width card grid and a 380 px panel bolted to the right. */
+.detailColumns .grid > .card {
+    flex: 1 0 170px;
+    max-width: none;
+}
+
+/* Chronological album stepping on the album page (prev/next buttons, also ← / →). */
+.albumNav {
+    display: flex;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+}
+
+.albumNavBtn {
+    padding: 3px 9px;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    cursor: pointer;
+    opacity: 0.85;
+}
+
+.albumNavBtn:hover:not(:disabled) {
+    background: var(--theme-colors-border);
+    opacity: 1;
+}
+
+.albumNavBtn:disabled {
+    cursor: default;
+    opacity: 0.35;
 }
 
 /* Singles & EPs | DJ sets: two equal columns on the artist page */
