@@ -6,9 +6,9 @@ albums and track requests. Talks to the ndlb bridge.
 
 - Upstream base: `v1.17.0` (the upstream tag, unmodified underneath)
 - Branch: `ndlb`
-- Diff: 48 files, +16,282 / -82 against the upstream tag for the source change
-  (`ndlb-feishin.patch`, i.e. `git diff v1.17.0..6bb69a7`; the docs commit on top adds this
-  README, FORK-NOTES, `docs/demo/` and the patch file itself)
+- Diff: 58 files, +16,778 / -96 against the upstream tag for the source change
+  (`ndlb-feishin.patch`, i.e. `git diff v1.17.0..HEAD` minus this README, FORK-NOTES, the patch
+  itself and `docs/demo/`; the docs live in one commit on the branch)
 - Licence: GPL-3.0 (upstream's licence, kept)
 
 ## What this fork adds
@@ -17,13 +17,14 @@ albums and track requests. Talks to the ndlb bridge.
 
 | page | what it does |
 |---|---|
-| **Discover** | similar artists and albums, a genre hub, an artist catalogue view, search inside the catalogue |
+| **Discover** | similar artists, a genre hub, an artist catalogue view, search inside the catalogue, New & Fresh and Latest tabs; the bottom of the landing is a two-column block (Similar songs on the left, Top songs on the right). The landing paints from a 5-minute local snapshot, and the playing track warms its Similar songs rail, its remixes and its artist page in the background |
 | **Top Lists** (upstream id `Charts`) | monthly charts built against what you own and what you do not |
 | **DJ Sets** | DJ-set search and fetch for artists in your library, with in-library detection; Discover tag manager (Artists / Weekly shows / Festivals / Collections) with a `+` overlay; Collections year dropdown (green library / red search); mixed-bag source with per-engine status strip; follow weekly shows (writes the bridge follow list) with auto-fetch of the latest episode |
 | **Gigs & Festivals** | gig and festival listings (via the `gigs` service, optional); distance origin is a dropdown of saved locations with a `+` dialog (add / remove) |
-| **artist page** | a *Missing albums* section plus request album / request discography / request artist |
+| **artist page** | a *Missing albums* section plus request album / request discography / request artist; an *All gigs* link that opens the Gigs page filtered to that artist |
 | **track request** | "request a song" form on the artist page |
-| **remix window** | remixes of a track, merged from the catalogue sources |
+| **remix window** | remixes of a track, merged from the catalogue sources; a `↻` reload re-runs the bridge fan-out (`refresh=1`) |
+| **fetching a track** | one fetch per track for the whole app: every row for that track shows the same state (Queued / Downloading / Downloaded) on every page, and a landed track turns into the golden play button everywhere |
 | **previews** | short preview clips for rows you do not own |
 
 ![Discover page: similar artists, artist cards, top songs, similar songs](docs/demo/discover.gif)
@@ -36,9 +37,16 @@ albums and track requests. Talks to the ndlb bridge.
 
 ![Settings: the ndlb pane](docs/demo/settings.gif)
 
-It also fixes a class of player wedges the upstream has not fixed: when mpv is alive but its IPC
-socket stops answering, the fork restarts it (single-flight, circuit breaker, startup health
-probe). That fix is independent of the bridge and has been offered upstream.
+One change outside the ndlb layer: when mpv is alive but its IPC socket stops answering, the fork
+restarts it (single-flight, circuit breaker, startup health probe). It is independent of the bridge
+and has not been offered upstream, where the same problem went a different way (a manual mpv reload
+button).
+
+## Upstream
+
+The fork sits on the `v1.17.0` tag. Upstream's `development` branch is ahead of that tag (see
+`FORK-NOTES.md` for the current delta and what a rebase runs into); the fork works on the tag and
+does not carry those later commits yet.
 
 ## It needs the bridge
 
@@ -61,6 +69,7 @@ Open **Settings -> ndlb** (the tab right after *Advanced*):
 | Mix feeds (RSS) | the podcast feeds the Podcast RSS source reads; add / remove here (POST /mix-feeds) |
 | Auto-fetch followed shows | a followed weekly show's new episode is handed to the bridge once |
 | Discover tags | the same Artists / Weekly shows / Festivals / Collections lists the DJ Sets page uses (add / remove) |
+| Clear local markers | drops the client-side library hints (remembered fetched-song ids, cached missing-album lists, the Discover landing snapshot) and invalidates the cached ndlb answers; the bridge settings, tags and view preferences stay |
 
 There is a **Test connection** button (`GET {bridge}/status`) and the values are saved to the
 Electron store under the key `ndlb` (`{ baseUrl, token, gigsApiBase, enabled }`) with a
