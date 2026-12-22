@@ -6,7 +6,7 @@ albums and track requests. Talks to the ndlb bridge.
 
 - Upstream base: `v1.17.0` (the upstream tag, unmodified underneath)
 - Branch: `ndlb`
-- Diff: 58 files, +16,924 / -96 against the upstream tag for the source change
+- Diff: 58 files, +17,374 / -96 against the upstream tag for the source change
   (`ndlb-feishin.patch`, i.e. `git diff v1.17.0..HEAD` minus this README, FORK-NOTES, the patch
   itself and `docs/demo/`; the docs live in one commit on the branch)
 - Licence: GPL-3.0 (upstream's licence, kept)
@@ -21,7 +21,9 @@ albums and track requests. Talks to the ndlb bridge.
 | **Top Lists** (upstream id `Charts`) | monthly charts built against what you own and what you do not |
 | **DJ Sets** | DJ-set search and fetch for artists in your library, with in-library detection; Discover tag manager (Artists / Weekly shows / Festivals / Collections) with a `+` overlay; Collections year dropdown (green library / red search); mixed-bag source with per-engine status strip; follow weekly shows (writes the bridge follow list) with auto-fetch of the latest episode |
 | **Gigs & Festivals** | gig and festival listings (via the `gigs` service, optional); distance origin is a dropdown of saved locations with a `+` dialog (add / remove) |
-| **artist page** | a *Missing albums* section plus request album / request discography / request artist; an *All gigs* link that opens the Gigs page filtered to that artist |
+| **artist page** | a *Missing albums* section (in a column that lines up with *Top songs* beside it) plus request album / request discography / request artist; an *All gigs* link that opens the Gigs page filtered to that artist; the album details of the discography are warmed in the background as the page lands, so opening one is instant; every *Singles & EPs* row has a preview button and a remixes button |
+| **album page** | the tracklist rows carry preview, remixes and fetch (or the golden play); the album's genre tags open the genre dive; `‹ Prev` / `Next ›` (or the ← / → keys) walk the artist's releases in chronological order |
+| **genre dive** (`/discover/tag`) | from a genre tag on an artist or album page: top tracks from the resolved chart lane (exact alias → whole-word rule → one hop through similar genres), the artists tagged with the genre (hub list, MusicBrainz probe fallback), similar genres, new releases, and chart movers when there are any — never a placeholder box with internal notes |
 | **track request** | "request a song" form on the artist page |
 | **remix window** | remixes of a track, merged from the catalogue sources; a `↻` reload re-runs the bridge fan-out (`refresh=1`) |
 | **fetching a track** | one fetch per track for the whole app: every row for that track shows the same live state on every page, the lane's own status word sits in the row's meta line ("Queued…", "Searching…", "Downloading…", "Added, waiting for the library…"), a failed job says why ("No results, try again" with the lane's error as tooltip), and a landed track turns into the golden play button everywhere |

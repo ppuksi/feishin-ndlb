@@ -936,10 +936,10 @@ index ab783e1c..71d10638 100644
          </div>
 diff --git a/src/renderer/features/ndlb/artist-catalogue-view.tsx b/src/renderer/features/ndlb/artist-catalogue-view.tsx
 new file mode 100644
-index 00000000..908fc3bb
+index 00000000..d838b844
 --- /dev/null
 +++ b/src/renderer/features/ndlb/artist-catalogue-view.tsx
-@@ -0,0 +1,1108 @@
+@@ -0,0 +1,1196 @@
 +/**
 + * ArtistCatalogueView — the shared Discover artist surface.
 + *
@@ -955,7 +955,7 @@ index 00000000..908fc3bb
 + * `/mix-job`).
 + */
 +import { useQuery } from '@tanstack/react-query';
-+import { useCallback, useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 +import { generatePath, useNavigate } from 'react-router';
 +
 +import styles from './discover.module.css';
@@ -965,9 +965,11 @@ index 00000000..908fc3bb
 +    bridgeCoverUrl,
 +    type BridgeTarget,
 +    type DiscoverAlbum,
++    fetchAlbumDetail,
 +    fetchArtistById,
 +    fetchArtistDetail,
 +    fetchGigs,
++    fetchNamePreview,
 +    fetchTopSongs,
 +    loadBridgeTarget,
 +    loadGigsBase,
@@ -977,8 +979,14 @@ index 00000000..908fc3bb
 +import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
 +import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 +import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
-+import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
++import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
++import {
++    RemixRButton,
++    type RemixTarget,
++    RemixWindow,
++} from '/@/renderer/features/ndlb/remix-window';
 +import { TrackRow } from '/@/renderer/features/ndlb/track-row';
++import { queryClient } from '/@/renderer/lib/react-query';
 +import { AppRoute } from '/@/renderer/router/routes';
 +import { useCurrentServer } from '/@/renderer/store';
 +import { Badge } from '/@/shared/components/badge/badge';
@@ -1263,6 +1271,64 @@ index 00000000..908fc3bb
 +        staleTime: 30 * 60 * 1000,
 +    });
 +    const topSongs = topSongsQuery.data?.songs ?? [];
++
++    // Background warm-up of the album details as soon as the discography lands (owner ask):
++    // the missing albums first, then the singles of the page (all of them once Show all is on),
++    // one request at a time with a small gap so the bridge's MusicBrainz queue stays polite.
++    // Same query key the album page reads (['ndlb','album', base, mbid, 0]) — opening any album
++    // then paints instantly instead of waiting for MusicBrainz.
++    const prefetchKey = useMemo(() => {
++        if (!data || !target?.baseUrl) {
++            return '';
++        }
++        const missing = (data.discography ?? [])
++            .filter((a) => !a.owned && a.mbid)
++            .map((a) => a.mbid);
++        const singleList = data.singles ?? [];
++        const shown = showAllSingles ? singleList : singleList.slice(0, SINGLES_PAGE);
++        const mbids = [...missing, ...shown.filter((a) => a.mbid).map((a) => a.mbid)];
++
++        return mbids.length ? [target.baseUrl, ...mbids].join('|') : '';
++    }, [data, showAllSingles, target?.baseUrl]);
++
++    useEffect(() => {
++        if (!prefetchKey || !target) {
++            return;
++        }
++        const [base, ...mbids] = prefetchKey.split('|');
++        let cancelled = false;
++
++        const run = async () => {
++            for (const mbid of mbids) {
++                if (cancelled) {
++                    return;
++                }
++                const key = ['ndlb', 'album', base, mbid, 0];
++                if (queryClient.getQueryData(key)) {
++                    continue;
++                }
++                try {
++                    await queryClient.prefetchQuery({
++                        queryFn: ({ signal }) => fetchAlbumDetail(target, mbid, { signal }),
++                        queryKey: key,
++                        staleTime: 5 * 60 * 1000,
++                    });
++                } catch {
++                    /* a warm-up failure is never a user-visible error */
++                }
++                if (cancelled) {
++                    return;
++                }
++                await new Promise((resolve) => window.setTimeout(resolve, 200));
++            }
++        };
++
++        void run();
++
++        return () => {
++            cancelled = true;
++        };
++    }, [prefetchKey, target]);
 +
 +    // Unresolved library credit (no MusicBrainz match): show what the library holds for it
 +    // instead of a dead-end message.
@@ -1985,6 +2051,28 @@ index 00000000..908fc3bb
 +                                                    .join(' · ')}
 +                                            </span>
 +                                        </div>
++                                        {target ? (
++                                            <PreviewButton
++                                                lazy={() =>
++                                                    fetchNamePreview(
++                                                        target,
++                                                        artistName,
++                                                        single.title,
++                                                    )
++                                                }
++                                                maxSeconds={30}
++                                                title={single.title}
++                                            />
++                                        ) : null}
++                                        <RemixRButton
++                                            onOpen={() =>
++                                                setRemixTarget({
++                                                    artist: artistName,
++                                                    title: single.title,
++                                                })
++                                            }
++                                            title={single.title}
++                                        />
 +                                        {single.owned ? (
 +                                            single.albumId && serverId ? (
 +                                                <LibraryAlbumPlayButton
@@ -2140,10 +2228,10 @@ index 00000000..dcaa1d40
 +};
 diff --git a/src/renderer/features/ndlb/bridge.ts b/src/renderer/features/ndlb/bridge.ts
 new file mode 100644
-index 00000000..85bb2092
+index 00000000..249fa30b
 --- /dev/null
 +++ b/src/renderer/features/ndlb/bridge.ts
-@@ -0,0 +1,2450 @@
+@@ -0,0 +1,2515 @@
 +import { firstCredit } from '/@/renderer/features/ndlb/credit';
 +
 +/**
@@ -2710,6 +2798,43 @@ index 00000000..85bb2092
 +        });
 +
 +        return data?.preview || null;
++    } catch {
++        return null;
++    }
++};
++
++/**
++ * 30 s preview for a track we only know by NAME (album tracklist rows, discography single rows):
++ * Deezer track search on "<artist> <title>" and the first hit's preview URL. Used by the preview
++ * button of rows that carry no preview/deezerId of their own; never throws (a failed lookup is
++ * simply "no preview").
++ */
++export const fetchNamePreview = async (
++    target: BridgeTarget,
++    artist: string,
++    title: string,
++): Promise<null | string> => {
++    const query = `${artist} ${title}`.trim();
++
++    if (!query) {
++        return null;
++    }
++
++    try {
++        const res = await searchTracks(target, query, 4);
++        const items = res.items ?? [];
++        const wanted = title.trim().toLowerCase();
++        const hit =
++            items.find((it) => (it.title || '').trim().toLowerCase() === wanted) || items[0];
++
++        if (!hit) {
++            return null;
++        }
++        if (hit.preview) {
++            return hit.preview;
++        }
++
++        return hit.deezerId ? await fetchFreshPreview(target, hit.deezerId) : null;
 +    } catch {
 +        return null;
 +    }
@@ -3586,11 +3711,13 @@ index 00000000..85bb2092
 +};
 +
 +export interface GenreArtist {
++    albumCount?: number;
 +    area?: string;
 +    country?: string;
 +    disambiguation?: string;
 +    mbid: string;
 +    name: string;
++    owned?: boolean;
 +    score?: number;
 +    tags?: string[];
 +    type?: string;
@@ -3696,6 +3823,19 @@ index 00000000..85bb2092
 +    return ((await res.json()) ?? { items: [] }) as SimilarAlbumsResponse;
 +};
 +
++export interface GenreHubMover {
++    artist?: string;
++    change?: string;
++    cover?: string;
++    deezerId?: string;
++    label?: string;
++    owned?: boolean;
++    prevRank?: null | number;
++    rank?: number;
++    songId?: string;
++    title?: string;
++}
++
 +export interface GenreHubNewRelease {
 +    albumId?: null | string;
 +    artist?: string;
@@ -3708,11 +3848,24 @@ index 00000000..85bb2092
 +}
 +
 +export interface GenreHubResponse {
-+    artists?: { albumCount?: number; mbid?: string; name?: string; owned?: boolean }[];
++    artists?: {
++        albumCount?: number;
++        mbid?: string;
++        name?: string;
++        owned?: boolean;
++        reason?: string;
++    }[];
 +    cached?: boolean;
 +    error?: string;
-+    hot?: { movers?: { artist?: string; rank?: number; title?: string }[]; note?: string };
++    hot?: {
++        movers?: GenreHubMover[];
++        /** bridge-owned internal prose: never render it in the UI */
++        note?: string;
++        rising?: GenreHubMover[];
++    };
 +    new?: GenreHubNewRelease[];
++    /** bridge-owned internal prose: never render it in the UI */
++    note?: string;
 +    pending?: boolean;
 +    similar_genres?: { co?: number; lift?: number; tag?: string }[];
 +    tag?: string;
@@ -5103,10 +5256,10 @@ index 00000000..3f6caa71
 +};
 diff --git a/src/renderer/features/ndlb/discover-album-page.tsx b/src/renderer/features/ndlb/discover-album-page.tsx
 new file mode 100644
-index 00000000..d7db7a3b
+index 00000000..643f5036
 --- /dev/null
 +++ b/src/renderer/features/ndlb/discover-album-page.tsx
-@@ -0,0 +1,565 @@
+@@ -0,0 +1,708 @@
 +/**
 + * Discover album page (/discover/album/:rgMbid).
 + *
@@ -5129,6 +5282,9 @@ index 00000000..d7db7a3b
 +    type BridgeTarget,
 +    type DiscoverTrack,
 +    fetchAlbumDetail,
++    fetchArtistDetail,
++    fetchLibPreview,
++    fetchNamePreview,
 +    fetchSimilarAlbums,
 +    loadBridgeTarget,
 +    requestMissingAlbum,
@@ -5144,6 +5300,7 @@ index 00000000..d7db7a3b
 +import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 +import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 +import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
++import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
 +import {
 +    remixEligible,
 +    RemixRButton,
@@ -5222,6 +5379,17 @@ index 00000000..d7db7a3b
 +            {remixEligible(track.lengthMs) ? (
 +                <RemixRButton onOpen={() => onRemix(artistName, track.title)} title={track.title} />
 +            ) : null}
++            <PreviewButton
++                lazy={
++                    target
++                        ? playSongId
++                            ? () => fetchLibPreview(target, playSongId)
++                            : () => fetchNamePreview(target, artistName, track.title)
++                        : undefined
++                }
++                maxSeconds={30}
++                title={track.title}
++            />
 +            {ownedNow ? (
 +                playSongId ? (
 +                    <LibraryPlayButton
@@ -5313,6 +5481,76 @@ index 00000000..d7db7a3b
 +        staleTime: 30 * 60 * 1000,
 +    });
 +    const similarAlbums = similarQuery.data?.items ?? [];
++
++    // Chronological album stepping (owner ask): the artist's discography + singles in release
++    // order, so Left/Right on an album page walks the catalogue like flipping sleeves. The
++    // artist detail is the same query the catalogue page uses, so it is usually already cached.
++    const navArtistMbid = album?.artistMbid || '';
++    const artistNavQuery = useQuery({
++        enabled: !!target && !!navArtistMbid && server?.type === ServerType.NAVIDROME,
++        queryFn: ({ signal }) =>
++            fetchArtistDetail(target as BridgeTarget, navArtistMbid, { signal }),
++        queryKey: ['ndlb', 'artist', target?.baseUrl, `mb:${navArtistMbid}`, 0],
++        retry: 1,
++        staleTime: 5 * 60 * 1000,
++    });
++
++    const albumOrder = useMemo(() => {
++        const rows = [
++            ...(artistNavQuery.data?.discography ?? []),
++            ...(artistNavQuery.data?.singles ?? []),
++        ];
++        const unique = new Map<string, { mbid: string; title: string; year: string }>();
++        for (const row of rows) {
++            if (row.mbid && !unique.has(row.mbid)) {
++                unique.set(row.mbid, { mbid: row.mbid, title: row.title, year: row.year || '' });
++            }
++        }
++        return [...unique.values()].sort(
++            (a, b) =>
++                (Number(a.year) || 9999) - (Number(b.year) || 9999) ||
++                a.title.localeCompare(b.title),
++        );
++    }, [artistNavQuery.data]);
++
++    const albumIndex = albumOrder.findIndex((a) => a.mbid === rgMbid);
++    const prevAlbum = albumIndex > 0 ? albumOrder[albumIndex - 1] : null;
++    const nextAlbum =
++        albumIndex >= 0 && albumIndex < albumOrder.length - 1 ? albumOrder[albumIndex + 1] : null;
++
++    useEffect(() => {
++        const onKey = (event: KeyboardEvent) => {
++            if (
++                event.defaultPrevented ||
++                event.altKey ||
++                event.ctrlKey ||
++                event.metaKey ||
++                event.shiftKey
++            ) {
++                return;
++            }
++            const el = event.target as HTMLElement | null;
++            if (
++                el &&
++                (el.tagName === 'INPUT' ||
++                    el.tagName === 'TEXTAREA' ||
++                    el.tagName === 'SELECT' ||
++                    el.isContentEditable)
++            ) {
++                return;
++            }
++            if (event.key === 'ArrowLeft' && prevAlbum) {
++                event.preventDefault();
++                navigate(generatePath(AppRoute.DISCOVER_ALBUM, { rgMbid: prevAlbum.mbid }));
++            } else if (event.key === 'ArrowRight' && nextAlbum) {
++                event.preventDefault();
++                navigate(generatePath(AppRoute.DISCOVER_ALBUM, { rgMbid: nextAlbum.mbid }));
++            }
++        };
++        window.addEventListener('keydown', onKey);
++
++        return () => window.removeEventListener('keydown', onKey);
++    }, [navigate, nextAlbum, prevAlbum]);
 +
 +    const openArtist = useCallback(
 +        (artistMbid: string) => {
@@ -5459,6 +5697,54 @@ index 00000000..d7db7a3b
 +                </div>
 +                <div className={styles.detailMeta}>
 +                    <div className={styles.title}>{album.title}</div>
++                    {prevAlbum || nextAlbum ? (
++                        <div className={styles.albumNav}>
++                            <button
++                                className={styles.albumNavBtn}
++                                disabled={!prevAlbum}
++                                onClick={() =>
++                                    prevAlbum &&
++                                    navigate(
++                                        generatePath(AppRoute.DISCOVER_ALBUM, {
++                                            rgMbid: prevAlbum.mbid,
++                                        }),
++                                    )
++                                }
++                                title={
++                                    prevAlbum
++                                        ? `Previous in ${artistName || 'this artist'}'s catalogue: ${prevAlbum.title}${
++                                              prevAlbum.year ? ` (${prevAlbum.year})` : ''
++                                          } — or press ←`
++                                        : 'Earliest release in this catalogue'
++                                }
++                                type="button"
++                            >
++                                ‹ Prev
++                            </button>
++                            <button
++                                className={styles.albumNavBtn}
++                                disabled={!nextAlbum}
++                                onClick={() =>
++                                    nextAlbum &&
++                                    navigate(
++                                        generatePath(AppRoute.DISCOVER_ALBUM, {
++                                            rgMbid: nextAlbum.mbid,
++                                        }),
++                                    )
++                                }
++                                title={
++                                    nextAlbum
++                                        ? `Next in ${artistName || 'this artist'}'s catalogue: ${nextAlbum.title}${
++                                              nextAlbum.year ? ` (${nextAlbum.year})` : ''
++                                          } — or press →`
++                                        : 'Latest release in this catalogue'
++                                }
++                                type="button"
++                            >
++                                Next ›
++                            </button>
++                        </div>
++                    ) : null}
 +                    {artistName ? (
 +                        <div className={styles.detailSub}>
 +                            {artistMbid ? (
@@ -5479,9 +5765,19 @@ index 00000000..d7db7a3b
 +                    {album.tags && album.tags.length > 0 ? (
 +                        <div className={styles.chipRow}>
 +                            {album.tags.map((tag) => (
-+                                <span className={styles.tagChip} key={tag}>
++                                <button
++                                    className={styles.tagButton}
++                                    key={tag}
++                                    onClick={() =>
++                                        navigate(
++                                            `${AppRoute.DISCOVER_TAG}?tag=${encodeURIComponent(tag)}`,
++                                        )
++                                    }
++                                    title={`Explore ${tag}`}
++                                    type="button"
++                                >
 +                                    {tag}
-+                                </span>
++                                </button>
 +                            ))}
 +                        </div>
 +                    ) : null}
@@ -7597,24 +7893,35 @@ index 00000000..ebcdf487
 +};
 diff --git a/src/renderer/features/ndlb/discover-tag-page.tsx b/src/renderer/features/ndlb/discover-tag-page.tsx
 new file mode 100644
-index 00000000..45fb5bd1
+index 00000000..05c0e8c6
 --- /dev/null
 +++ b/src/renderer/features/ndlb/discover-tag-page.tsx
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,568 @@
 +/**
 + * Discover tag page (/discover/tag?tag=...) — a genre dive.
 + *
-+ * A MusicBrainz tag on an artist page ("hard trance", "big room house", "dutch trance") is a
-+ * button and lands here. What the page shows:
-+ *  - Top tracks: the genre's chart lane (Deezer / Beatport / Traxsource top list), rendered
-+ *    with the SAME TrackRow as Discover and Charts: cover, clickable title/artist, golden R,
-+ *    preview, golden play when owned, Fetch when not;
-+ *  - Top artists in this genre: tallied from that chart's tracks. NOT the MusicBrainz tag
-+ *    search: MB tags list "Various Artists", Prince and Queen under "house" (the owner called it
-+ *    out) — the chart tells who actually makes the genre right now;
-+ *  - Similar genres (musicdb tag co-occurrence), New in this tag (releases, last 180 days) and
-+ *    chart movers.
-+ * An unmapped tag with no hub data says so instead of showing a dead page.
++ * A MusicBrainz tag on an artist or album page ("hard trance", "gabber", "hardcore techno") is a
++ * button and lands here. It must NEVER be a dead end: the bridge's /genre-hub already carries
++ * the artists tagged with it, the similar genres and occasionally chart movers, so the page
++ * renders whatever exists, in this order (Vera design, 2026-12-22):
++ *
++ *  1. Top tracks — the genre's chart lane (Deezer / Hardstyle.com / Beatport / Traxsource top
++ *     list), rendered with the SAME TrackRow as Discover and Charts.
++ *  2. Artists in <tag> — the hub's tagged artists (owned tick, album count), falling back to the
++ *     MusicBrainz tag probe (/genre) when the hub has none yet; every chip opens the artist page.
++ *  3. Similar genres — musicdb tag co-occurrence, the escape hatch out of a narrow tag.
++ *  4. New in this tag — releases, last 180 days.
++ *  5. Hot · chart movers — ONLY when there are movers to show.
++ *
++ * Chart-lane resolution (a tag spelled differently than the lane table):
++ *   (a) the exact TAG_CHART_ALIASES hit;
++ *   (b) a whole-word rule over the tag (rawstyle/hardstyle → Hardstyle.com Top 100;
++ *       gabber/hardcore/uptempo/terror/speedcore/frenchcore → Hardstyle.com Hardcore Top 100);
++ *   (c) ONE hop through the hub's similar genres (best lift first) resolving by (a) or (b);
++ *   (d) no lane — the page still shows the artists / similar genres it has.
++ *
++ * Bridge-internal prose (hot.note, top-level note, "chart movers for … on <date>", "still being
++ * mapped … queued") is NEVER rendered: a state that needs saying is said in product language.
 + */
 +import { useQuery } from '@tanstack/react-query';
 +import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -7669,10 +7976,88 @@ index 00000000..45fb5bd1
 +    'vocal trance': { genre: 'trance', label: 'Trance' },
 +};
 +
-+interface GenreArtist {
++/**
++ * Whole-word rules for the tags the alias table does not spell out. Tokens, not substrings:
++ * "hard techno" must not resolve to the hardcore family. Order matters — the hardstyle family
++ * is checked first because "rawstyle" would otherwise be caught by nothing, and "hardstyle"
++ * contains "hardcore" only in spirit.
++ */
++const TAG_WORD_LANES: { genre: string; label: string; words: string[] }[] = [
++    {
++        genre: 'hardstyle-com',
++        label: 'Hardstyle.com Top 100',
++        words: ['hardstyle', 'rawstyle', 'rawphoric'],
++    },
++    {
++        genre: 'hardcore-com',
++        label: 'Hardstyle.com Hardcore Top 100',
++        words: ['gabber', 'hardcore', 'uptempo', 'terror', 'speedcore', 'frenchcore'],
++    },
++];
++
++const tagTokens = (value: string): string[] =>
++    value
++        .trim()
++        .toLowerCase()
++        .split(/[\s\-/&,+]+/)
++        .filter(Boolean);
++
++const resolveAlias = (tag: string): undefined | { genre: string; label: string } =>
++    TAG_CHART_ALIASES[tag.trim().toLowerCase()];
++
++const resolveWordLane = (tag: string): undefined | { genre: string; label: string } => {
++    const tokens = tagTokens(tag);
++    for (const rule of TAG_WORD_LANES) {
++        if (rule.words.some((word) => tokens.includes(word))) {
++            return { genre: rule.genre, label: rule.label };
++        }
++    }
++
++    return undefined;
++};
++
++interface Lane {
++    genre: string;
++    label: string;
++    /** the similar genre the lane was borrowed from (one hop only) */
++    via?: string;
++}
++
++/** exact alias -> whole-word rule -> ONE hop through the hub's similar genres (best lift first). */
++const resolveLane = (
++    rawTag: string,
++    similar?: { lift?: number; tag?: string }[],
++): Lane | undefined => {
++    const exact = resolveAlias(rawTag);
++    if (exact) {
++        return exact;
++    }
++    const word = resolveWordLane(rawTag);
++    if (word) {
++        return word;
++    }
++    const sorted = [...(similar ?? [])].sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0));
++    for (const sg of sorted) {
++        const tag = sg.tag || '';
++
++        if (!tag) {
++            continue;
++        }
++        const hit = resolveAlias(tag) || resolveWordLane(tag);
++
++        if (hit) {
++            return { ...hit, via: tag };
++        }
++    }
++
++    return undefined;
++};
++
++interface GenreArtistChip {
++    albumCount?: number;
++    mbid: string;
 +    name: string;
 +    owned: boolean;
-+    tracks: number;
 +}
 +
 +/** Chart source slug -> readable label (the lane names are internal). */
@@ -7739,8 +8124,11 @@ index 00000000..45fb5bd1
 +        staleTime: 30 * 60 * 1000,
 +    });
 +
-+    const mapped = TAG_CHART_ALIASES[tag.trim().toLowerCase()];
-+    const mappedGenre = mapped?.genre || '';
++    const lane = useMemo(
++        () => resolveLane(tag, hubQuery.data?.similar_genres),
++        [hubQuery.data?.similar_genres, tag],
++    );
++    const mappedGenre = lane?.genre || '';
 +
 +    const chartQuery = useQuery({
 +        enabled: canQuery && !!mappedGenre,
@@ -7751,12 +8139,19 @@ index 00000000..45fb5bd1
 +    });
 +
 +    const openArtist = useCallback(
-+        (artist?: string) => {
-+            const name = (artist || '').trim();
-+            if (!name) {
++        (name?: string) => {
++            const trimmed = (name || '').trim();
++            if (!trimmed) {
 +                return;
 +            }
-+            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`);
++            navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(trimmed)}`);
++        },
++        [navigate],
++    );
++
++    const openArtistMbid = useCallback(
++        (mbid: string) => {
++            navigate(generatePath(AppRoute.DISCOVER_ARTIST, { mbid }));
 +        },
 +        [navigate],
 +    );
@@ -7766,27 +8161,28 @@ index 00000000..45fb5bd1
 +        [chartQuery.data?.items],
 +    );
 +
-+    // Who actually makes this genre: tallied from the chart rows (name -> track count + owned).
-+    const genreArtists = useMemo<GenreArtist[]>(() => {
-+        const tally = new Map<string, GenreArtist>();
-+        for (const row of chartItems) {
-+            const name = (row.artist || '').trim();
-+            if (!name) {
-+                continue;
-+            }
-+            const keyName = name.toLowerCase();
-+            const hit = tally.get(keyName);
-+            if (hit) {
-+                hit.tracks += 1;
-+                hit.owned = hit.owned || Boolean(row.owned);
-+            } else {
-+                tally.set(keyName, { name, owned: Boolean(row.owned), tracks: 1 });
-+            }
++    // Artists tagged with this genre: the hub's list (warm, curated) or the MusicBrainz tag
++    // probe's (cold fallback). The hub is richer when warm (gabber: 12 vs 10).
++    const genreArtists = useMemo<GenreArtistChip[]>(() => {
++        const hubArtists = hubQuery.data?.artists ?? [];
++        if (hubArtists.length > 0) {
++            return hubArtists
++                .filter((a) => a.name)
++                .map((a) => ({
++                    albumCount: a.albumCount,
++                    mbid: a.mbid || '',
++                    name: a.name || '',
++                    owned: Boolean(a.owned),
++                }));
 +        }
-+        return [...tally.values()]
-+            .sort((a, b) => b.tracks - a.tracks || a.name.localeCompare(b.name))
-+            .slice(0, 12);
-+    }, [chartItems]);
++
++        return (query.data?.artists ?? []).map((a) => ({
++            albumCount: a.albumCount,
++            mbid: a.mbid || '',
++            name: a.name,
++            owned: Boolean(a.owned),
++        }));
++    }, [hubQuery.data?.artists, query.data?.artists]);
 +
 +    if (server?.type !== ServerType.NAVIDROME) {
 +        return (
@@ -7816,13 +8212,17 @@ index 00000000..45fb5bd1
 +
 +    const hub = hubQuery.data;
 +    const hubNew = hub?.new ?? [];
-+    const hubGenres = hub?.similar_genres ?? [];
++    const hubGenres = [...(hub?.similar_genres ?? [])].sort(
++        (a, b) => (b.lift ?? 0) - (a.lift ?? 0),
++    );
 +    const hubMovers = hub?.hot?.movers ?? [];
 +    const hasAnything =
-+        Boolean(mapped) ||
++        Boolean(lane) ||
++        genreArtists.length > 0 ||
 +        hubNew.length > 0 ||
 +        hubGenres.length > 0 ||
 +        hubMovers.length > 0 ||
++        chartItems.length > 0 ||
 +        (query.data?.count ?? 0) > 0;
 +
 +    return (
@@ -7831,21 +8231,25 @@ index 00000000..45fb5bd1
 +                <div className={styles.heading}>
 +                    <div className={styles.title}>{tag}</div>
 +                    <div className={styles.source}>
-+                        {mapped
-+                            ? `genre dive · Top tracks from the ${mapped.label} chart`
++                        {lane
++                            ? `genre dive · Top tracks from the ${lane.label} chart${
++                                  lane.via ? ` (via ${lane.via})` : ''
++                              }`
 +                            : 'genre dive'}
 +                    </div>
 +                </div>
 +            </div>
 +
-+            {mapped ? (
++            {lane ? (
 +                <section className={styles.section}>
 +                    <div className={styles.sectionTitle}>
-+                        <span>Top tracks · {mapped.label}</span>
++                        <span>Top tracks · {lane.label}</span>
 +                        <span className={styles.source}>
-+                            {chartQuery.data?.source
-+                                ? `via ${chartSourceLabel(chartQuery.data.source)}`
-+                                : 'via the chart lane'}
++                            {lane.via
++                                ? `mapped through “${lane.via}”`
++                                : chartQuery.data?.source
++                                  ? `via ${chartSourceLabel(chartQuery.data.source)}`
++                                  : 'via the chart lane'}
 +                        </span>
 +                    </div>
 +                    {chartQuery.isLoading ? (
@@ -7886,19 +8290,23 @@ index 00000000..45fb5bd1
 +                <section className={styles.section}>
 +                    <div className={styles.sectionTitle}>
 +                        <span>Artists in {tag}</span>
-+                        <span className={styles.source}>from the top tracks above</span>
++                        <span className={styles.source}>tagged with this genre</span>
 +                    </div>
 +                    <div className={styles.chipRow}>
 +                        {genreArtists.map((a) => (
 +                            <button
 +                                className={styles.chip}
-+                                key={a.name}
-+                                onClick={() => openArtist(a.name)}
++                                key={a.mbid || a.name}
++                                onClick={() =>
++                                    a.mbid ? openArtistMbid(a.mbid) : openArtist(a.name)
++                                }
 +                                title={`Open ${a.name}: albums, top songs, remixes and DJ sets`}
 +                                type="button"
 +                            >
 +                                {a.name}
-+                                {a.tracks > 1 ? ` · ${a.tracks}` : ''}
++                                {a.albumCount
++                                    ? ` · ${a.albumCount} album${a.albumCount === 1 ? '' : 's'}`
++                                    : ''}
 +                                {a.owned ? ' ★' : ''}
 +                            </button>
 +                        ))}
@@ -7924,6 +8332,7 @@ index 00000000..45fb5bd1
 +                                        )}`,
 +                                    )
 +                                }
++                                title={`Explore ${g.tag}`}
 +                                type="button"
 +                            >
 +                                {g.tag}
@@ -7997,43 +8406,47 @@ index 00000000..45fb5bd1
 +                </section>
 +            ) : null}
 +
-+            {hubMovers.length > 0 || hub?.hot?.note ? (
++            {hubMovers.length > 0 ? (
 +                <section className={styles.section}>
 +                    <div className={styles.sectionTitle}>
 +                        <span>Hot</span>
 +                        <span className={styles.source}>chart movers</span>
 +                    </div>
-+                    {hubMovers.length > 0 ? (
-+                        <div className={styles.songList}>
-+                            {hubMovers.map((m, i) => (
-+                                <div
-+                                    className={styles.trackRow}
-+                                    key={`${m.title || m.artist}-${i}`}
-+                                >
-+                                    <div className={styles.trackCoverEmpty} />
-+                                    <div className={styles.songCols}>
-+                                        <span className={styles.songName}>
-+                                            {m.title || m.artist}
-+                                        </span>
-+                                        <span className={styles.songMeta}>
-+                                            {[m.artist, m.rank ? `#${m.rank}` : '']
-+                                                .filter(Boolean)
-+                                                .join(' · ')}
-+                                        </span>
-+                                    </div>
-+                                </div>
-+                            ))}
-+                        </div>
-+                    ) : (
-+                        <div className={styles.info}>{hub?.hot?.note}</div>
-+                    )}
++                    <div className={styles.songList}>
++                        {hubMovers.map((m, i) => (
++                            <TrackRow
++                                key={`${m.title || m.artist}-${i}`}
++                                onOpenArtist={openArtist}
++                                onRemix={(artist, title) => setRemixTarget({ artist, title })}
++                                row={{
++                                    album: m.label,
++                                    artist: m.artist,
++                                    cover: m.cover,
++                                    deezerId: m.deezerId,
++                                    owned: m.owned,
++                                    rank: m.rank,
++                                    songId: m.songId,
++                                    title: m.title || m.artist || '',
++                                }}
++                                serverId={server?.id}
++                                target={target}
++                            />
++                        ))}
++                    </div>
 +                </section>
 +            ) : null}
 +
-+            {!hasAnything && !query.isLoading && !hubQuery.isLoading ? (
-+                <div className={styles.empty}>
-+                    No source knows the tag “{tag}”. Try a wider tag (hardstyle, trance, house,
-+                    techno) or search the artist on the Discover tab.
++            {!hasAnything && (hubQuery.isLoading || query.isLoading) ? (
++                <div className={styles.info}>
++                    <Spinner container size={22} /> Looking up “{tag}”…
++                </div>
++            ) : null}
++
++            {!lane && chartItems.length === 0 && hubQuery.isFetched && !hasAnything ? (
++                <div className={styles.info}>
++                    No chart lane for “{tag}” yet and nothing tagged with it is known so far. Try a
++                    wider genre (hardstyle, hardcore, trance, house, techno) or open an artist from
++                    Discover.
 +                    <Button onClick={() => query.refetch()} size="xs" variant="subtle">
 +                        Retry
 +                    </Button>
@@ -8054,10 +8467,10 @@ index 00000000..45fb5bd1
 +export default DiscoverTagPage;
 diff --git a/src/renderer/features/ndlb/discover.module.css b/src/renderer/features/ndlb/discover.module.css
 new file mode 100644
-index 00000000..8acfcd5f
+index 00000000..9f6edf1d
 --- /dev/null
 +++ b/src/renderer/features/ndlb/discover.module.css
-@@ -0,0 +1,1949 @@
+@@ -0,0 +1,1986 @@
 +.page {
 +    display: flex;
 +    flex-direction: column;
@@ -8423,9 +8836,46 @@ index 00000000..8acfcd5f
 +.detail-columns,
 +.detailColumns {
 +    display: grid;
-+    grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
++    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 +    gap: var(--theme-spacing-lg);
 +    align-items: start;
++}
++
++/* Missing albums | Top songs: the album cards stretch to fill their column so the Top songs
++   panel starts at the album grid's right edge (the same gap as Singles & EPs | DJ sets) instead
++   of leaving a hole between a fixed-width card grid and a 380 px panel bolted to the right. */
++.detailColumns .grid > .card {
++    flex: 1 0 170px;
++    max-width: none;
++}
++
++/* Chronological album stepping on the album page (prev/next buttons, also ← / →). */
++.albumNav {
++    display: flex;
++    gap: var(--theme-spacing-xs);
++    align-items: center;
++}
++
++.albumNavBtn {
++    padding: 3px 9px;
++    border: 1px solid var(--theme-colors-border);
++    border-radius: 999px;
++    background: transparent;
++    color: inherit;
++    font-size: 0.75rem;
++    line-height: 1.2;
++    cursor: pointer;
++    opacity: 0.85;
++}
++
++.albumNavBtn:hover:not(:disabled) {
++    background: var(--theme-colors-border);
++    opacity: 1;
++}
++
++.albumNavBtn:disabled {
++    cursor: default;
++    opacity: 0.35;
 +}
 +
 +/* Singles & EPs | DJ sets: two equal columns on the artist page */
@@ -16874,7 +17324,7 @@ index a8b134a2..f3a08c92 100644
      [SidebarItem.FOLDERS, 'page.sidebar.folders'],
 diff --git a/src/renderer/features/settings/components/ndlb/ndlb-settings.tsx b/src/renderer/features/settings/components/ndlb/ndlb-settings.tsx
 new file mode 100644
-index 00000000..72d172ef
+index 00000000..fc1da046
 --- /dev/null
 +++ b/src/renderer/features/settings/components/ndlb/ndlb-settings.tsx
 @@ -0,0 +1,583 @@
@@ -17202,7 +17652,7 @@ index 00000000..72d172ef
 +                />
 +            ),
 +            description:
-+                'When off, the Discover, Top Lists, DJ Sets and Gigs pages are hidden and the client behaves like stock Feishin.',
++                'When off, the ndlb pages (Discover, Top Lists, DJ Sets) never call the bridge and say "No bridge configured"; the client behaves like stock Feishin. Gigs & Festivals is separate: it only needs its own API base below.',
 +            title: 'Enable the ndlb layer',
 +        },
 +        {
@@ -17259,7 +17709,7 @@ index 00000000..72d172ef
 +                />
 +            ),
 +            description:
-+                'Optional. Base URL of the ndlb gigs service. Leave empty to hide the Gigs & Festivals page.',
++                'Optional. Base URL of the ndlb gigs service (its own port — the bridge has no /gigs route). Leave it empty and the Gigs & Festivals page says no gigs service is configured.',
 +            title: 'Gigs API base',
 +        },
 +        {
