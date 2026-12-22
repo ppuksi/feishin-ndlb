@@ -14,7 +14,7 @@
  * An unmapped tag with no hub data says so instead of showing a dead page.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { generatePath, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './discover.module.css';
@@ -29,7 +29,6 @@ import {
 } from '/@/renderer/features/ndlb/bridge';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
@@ -101,9 +100,6 @@ const DiscoverTagPage = () => {
     const serverUrl = server?.url;
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
-    const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
-    const busy = useRef<Record<string, boolean>>({});
-    const generations = useRef<Record<string, number>>({});
 
     useEffect(() => {
         let cancelled = false;
@@ -150,34 +146,6 @@ const DiscoverTagPage = () => {
         retry: 1,
         staleTime: 30 * 60 * 1000,
     });
-
-    const fetchRow = useCallback(
-        async (key: string, artist: string, title: string) => {
-            if (!target || busy.current[key]) {
-                return;
-            }
-            busy.current[key] = true;
-            const generation = (generations.current[key] ?? 0) + 1;
-            generations.current[key] = generation;
-            const alive = () => generations.current[key] === generation;
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artist,
-                    title,
-                    (next) => {
-                        if (alive()) {
-                            setRowStates((prev) => ({ ...prev, [key]: next }));
-                        }
-                    },
-                    alive,
-                );
-            } finally {
-                busy.current[key] = false;
-            }
-        },
-        [target],
-    );
 
     const openArtist = useCallback(
         (artist?: string) => {
@@ -296,14 +264,12 @@ const DiscoverTagPage = () => {
                                 return (
                                     <TrackRow
                                         key={key}
-                                        onFetch={() => fetchRow(key, row.artist || '', row.title)}
                                         onOpenArtist={openArtist}
                                         onRemix={(artist, title) =>
                                             setRemixTarget({ artist, title })
                                         }
                                         row={row}
                                         serverId={server?.id}
-                                        state={rowStates[key]}
                                         target={target}
                                     />
                                 );

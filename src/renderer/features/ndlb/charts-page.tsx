@@ -29,7 +29,6 @@ import {
 import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { MixesSection } from '/@/renderer/features/ndlb/mixes-section';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
@@ -170,9 +169,6 @@ const DiscoverChartsPage = () => {
     // lands on the chart you were looking at (the picker is two compact rows, not 38 chips)
     const lastGenreByGroup = useRef<Record<string, string>>({});
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
-    const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
-    const busy = useRef<Record<string, boolean>>({});
-    const generations = useRef<Record<string, number>>({});
 
     useEffect(() => {
         let cancelled = false;
@@ -187,13 +183,6 @@ const DiscoverChartsPage = () => {
             cancelled = true;
         };
     }, [serverUrl]);
-
-    useEffect(() => {
-        return () => {
-            busy.current = {};
-            generations.current = {};
-        };
-    }, []);
 
     const genreLabel = ALL_GENRES.find((g) => g.key === genre)?.label || genre;
 
@@ -260,34 +249,6 @@ const DiscoverChartsPage = () => {
         return base === '' || base === 'Top 100' || base === 'Hype' ? 'house' : base;
     })()} mix ${new Date().getFullYear()}`;
 
-    const fetchRow = useCallback(
-        async (key: string, artist: string, title: string) => {
-            if (!target || busy.current[key]) {
-                return;
-            }
-            busy.current[key] = true;
-            const generation = (generations.current[key] ?? 0) + 1;
-            generations.current[key] = generation;
-            const alive = () => generations.current[key] === generation;
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artist,
-                    title,
-                    (next) => {
-                        if (alive()) {
-                            setRowStates((prev) => ({ ...prev, [key]: next }));
-                        }
-                    },
-                    alive,
-                );
-            } finally {
-                busy.current[key] = false;
-            }
-        },
-        [target],
-    );
-
     const openArtist = useCallback(
         (artist?: string) => {
             const name = (artist || '').trim();
@@ -334,14 +295,12 @@ const DiscoverChartsPage = () => {
         <TrackRow
             hideFetch={charts?.source === 'beatport-releases'}
             key={key}
-            onFetch={() => fetchRow(key, row.artist || '', row.title)}
             onOpenArtist={openArtist}
             onRemix={
                 remixesAllowed ? (artist, title) => setRemixTarget({ artist, title }) : undefined
             }
             row={row}
             serverId={server?.id}
-            state={rowStates[key]}
             target={target}
         />
     );

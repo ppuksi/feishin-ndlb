@@ -36,7 +36,6 @@ import { DjSetsSection } from '/@/renderer/features/ndlb/dj-sets-section';
 import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
@@ -146,6 +145,7 @@ const gigYearLabel = (iso?: string): string => {
  * gigBody/gigTitle/gigMeta) so the two surfaces look the same.
  */
 const UpcomingGigs = ({ artistName }: { artistName: string }) => {
+    const navigate = useNavigate();
     const [base, setBase] = useState<string | undefined>(undefined);
 
     useEffect(() => {
@@ -192,6 +192,14 @@ const UpcomingGigs = ({ artistName }: { artistName: string }) => {
                 <span className={styles.source}>
                     {gigsQuery.data?.total ?? events.length} in the next year
                 </span>
+                <Button
+                    onClick={() => navigate(`${AppRoute.GIGS}?q=${encodeURIComponent(artistName)}`)}
+                    size="xs"
+                    title={`Open the Gigs & Festivals page filtered to ${artistName}`}
+                    variant="subtle"
+                >
+                    All gigs
+                </Button>
             </div>
             <div className={styles.gigList}>
                 {events.map((ev) => {
@@ -237,20 +245,10 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [bulk, setBulk] = useState<RowState>({ state: 'idle' });
     const [albums, setAlbums] = useState<Record<string, RowState>>({});
-    const [songs, setSongs] = useState<Record<string, FetchProgress>>({});
     const [refreshTick, setRefreshTick] = useState(0);
     const [showAllSingles, setShowAllSingles] = useState(false);
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const refreshOnce = useRef(false);
-    const songJobs = useRef<Record<string, number>>({});
-    const songBusy = useRef<Record<string, boolean>>({});
-
-    useEffect(() => {
-        return () => {
-            songJobs.current = {};
-            songBusy.current = {};
-        };
-    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -271,10 +269,7 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
     useEffect(() => {
         setBulk({ state: 'idle' });
         setAlbums({});
-        setSongs({});
         setShowAllSingles(false);
-        songJobs.current = {};
-        songBusy.current = {};
     }, [key]);
 
     const detailQuery = useQuery({
@@ -442,34 +437,6 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
             }
         },
         [target],
-    );
-
-    const fetchSong = useCallback(
-        async (songKey: string, title: string) => {
-            if (!target || !artistName || songBusy.current[songKey]) {
-                return;
-            }
-            songBusy.current[songKey] = true;
-            const generation = (songJobs.current[songKey] ?? 0) + 1;
-            songJobs.current[songKey] = generation;
-            const alive = () => songJobs.current[songKey] === generation;
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artistName,
-                    title,
-                    (next) => {
-                        if (alive()) {
-                            setSongs((prev) => ({ ...prev, [songKey]: next }));
-                        }
-                    },
-                    alive,
-                );
-            } finally {
-                songBusy.current[songKey] = false;
-            }
-        },
-        [artistName, target],
     );
 
     if (server?.type !== ServerType.NAVIDROME) {
@@ -993,8 +960,8 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                 return (
                                     <TrackRow
                                         albumMbid={albumMbid || undefined}
+                                        fetchArtist={artistName || song.artist || ''}
                                         key={songKey}
-                                        onFetch={() => fetchSong(songKey, song.title)}
                                         onOpenAlbum={openAlbumPage}
                                         onOpenArtist={openArtistByName}
                                         onRemix={(artist, title) =>
@@ -1015,7 +982,6 @@ const ArtistCatalogueView = ({ artistId, mbid }: ArtistCatalogueViewProps) => {
                                             title: song.title,
                                         }}
                                         serverId={serverId}
-                                        state={songs[songKey]}
                                         target={target}
                                     />
                                 );

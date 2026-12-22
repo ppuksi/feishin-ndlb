@@ -8,7 +8,7 @@
  * carry the Fetch button (single-song lane) - the same actions as the Charts and artist pages.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -23,10 +23,10 @@ import {
     searchTracks,
 } from '/@/renderer/features/ndlb/bridge';
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useDebounced } from '/@/renderer/features/ndlb/use-debounced';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
@@ -43,6 +43,91 @@ interface DiscoverRow {
     title: string;
 }
 
+/**
+ * One row of the Discover block: preview, golden play when owned or just fetched, Fetch when
+ * not. Its fetch state is the shared registry entry (fetch-registry.ts), so a fetch started
+ * here reads the same everywhere else.
+ */
+const SearchTrackRow = ({
+    onOpenArtist,
+    row,
+    serverId,
+    target,
+}: {
+    onOpenArtist: (name: string) => void;
+    row: DiscoverRow;
+    serverId?: string;
+    target: BridgeTarget;
+}) => {
+    const state = useFetchState(row.artist || '', row.title);
+    const pending = state?.state === 'pending';
+    const done = state?.state === 'success';
+    const fetchedSongId = done ? state?.songId || '' : '';
+    const knownSongId = fetchedSongId || row.songId;
+    const playSongId = knownSongId || lookupOwnedSong(row.artist || '', row.title) || '';
+    const ownedNow = Boolean(row.owned || playSongId);
+
+    return (
+        <div className={styles.songRowStatic}>
+            <div className={styles.songCols}>
+                <span className={styles.songName} title={row.title}>
+                    {row.title}
+                </span>
+                <span className={styles.songMeta}>
+                    {row.artist ? (
+                        <button
+                            className={styles.textLink}
+                            onClick={() => onOpenArtist(row.artist as string)}
+                            title={`Open ${row.artist}`}
+                            type="button"
+                        >
+                            {row.artist}
+                        </button>
+                    ) : null}
+                    {row.artist && row.album ? ' · ' : ''}
+                    {row.album || ''}
+                </span>
+            </div>
+            <PreviewButton
+                lazy={
+                    playSongId
+                        ? () => fetchLibPreview(target, playSongId)
+                        : row.deezerId
+                          ? () => fetchFreshPreview(target, row.deezerId as string)
+                          : undefined
+                }
+                maxSeconds={playSongId ? 30 : undefined}
+                title={row.title}
+                url={row.preview}
+            />
+            {ownedNow ? (
+                playSongId ? (
+                    <LibraryPlayButton serverId={serverId} songId={playSongId} title={row.title} />
+                ) : (
+                    <InLibraryMark />
+                )
+            ) : (
+                <>
+                    <FetchButton
+                        busy={pending}
+                        disabled={!row.artist}
+                        done={done}
+                        hint={`Download ${row.title}`}
+                        onClick={() => {
+                            if (row.artist) {
+                                void startFetch(target, row.artist, row.title);
+                            }
+                        }}
+                    />
+                    {state?.state === 'error' ? (
+                        <span className={styles.requestError}>{state.label}</span>
+                    ) : null}
+                </>
+            )}
+        </div>
+    );
+};
+
 export const DiscoverSearchSection = ({ query }: { query: string }) => {
     const server = useCurrentServer();
     const serverUrl = server?.url;
@@ -52,9 +137,6 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [open, setOpen] = useState(false);
-    const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
-    const busy = useRef<Record<string, boolean>>({});
-    const generations = useRef<Record<string, number>>({});
 
     useEffect(() => {
         let cancelled = false;
@@ -69,19 +151,6 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
             cancelled = true;
         };
     }, [serverUrl]);
-
-    useEffect(() => {
-        return () => {
-            busy.current = {};
-            generations.current = {};
-        };
-    }, []);
-
-    useEffect(() => {
-        setRowStates({});
-        busy.current = {};
-        generations.current = {};
-    }, [q]);
 
     const canQuery = !!target && q.length >= 2 && server?.type === ServerType.NAVIDROME;
 
@@ -114,34 +183,6 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         staleTime: 10 * 60 * 1000,
     });
 
-    const fetchRow = useCallback(
-        async (rowKey: string, artist: string, title: string) => {
-            if (!target || busy.current[rowKey]) {
-                return;
-            }
-            busy.current[rowKey] = true;
-            const generation = (generations.current[rowKey] ?? 0) + 1;
-            generations.current[rowKey] = generation;
-            const alive = () => generations.current[rowKey] === generation;
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artist,
-                    title,
-                    (next) => {
-                        if (alive()) {
-                            setRowStates((prev) => ({ ...prev, [rowKey]: next }));
-                        }
-                    },
-                    alive,
-                );
-            } finally {
-                busy.current[rowKey] = false;
-            }
-        },
-        [target],
-    );
-
     if (server?.type !== ServerType.NAVIDROME || target === undefined || target === null) {
         return null;
     }
@@ -160,81 +201,17 @@ export const DiscoverSearchSection = ({ query }: { query: string }) => {
         return null;
     }
 
-    const renderRow = (row: DiscoverRow, rowKey: string) => {
-        const state = rowStates[rowKey];
-        const pending = state?.state === 'pending';
-        const done = state?.state === 'success';
-        const fetchedSongId = done ? state?.songId || '' : '';
-        const knownSongId = fetchedSongId || row.songId;
-        const playSongId = knownSongId || lookupOwnedSong(row.artist || '', row.title) || '';
-        const ownedNow = Boolean(row.owned || playSongId);
-
-        return (
-            <div className={styles.songRowStatic} key={rowKey}>
-                <div className={styles.songCols}>
-                    <span className={styles.songName} title={row.title}>
-                        {row.title}
-                    </span>
-                    <span className={styles.songMeta}>
-                        {row.artist ? (
-                            <button
-                                className={styles.textLink}
-                                onClick={() =>
-                                    navigate(
-                                        `${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(
-                                            row.artist as string,
-                                        )}`,
-                                    )
-                                }
-                                title={`Open ${row.artist}`}
-                                type="button"
-                            >
-                                {row.artist}
-                            </button>
-                        ) : null}
-                        {row.artist && row.album ? ' · ' : ''}
-                        {row.album || ''}
-                    </span>
-                </div>
-                <PreviewButton
-                    lazy={
-                        playSongId
-                            ? () => fetchLibPreview(target, playSongId)
-                            : row.deezerId
-                              ? () => fetchFreshPreview(target, row.deezerId as string)
-                              : undefined
-                    }
-                    maxSeconds={playSongId ? 30 : undefined}
-                    title={row.title}
-                    url={row.preview}
-                />
-                {ownedNow ? (
-                    playSongId ? (
-                        <LibraryPlayButton
-                            serverId={server?.id}
-                            songId={playSongId}
-                            title={row.title}
-                        />
-                    ) : (
-                        <InLibraryMark />
-                    )
-                ) : (
-                    <>
-                        <FetchButton
-                            busy={pending}
-                            disabled={!row.artist}
-                            done={done}
-                            hint={`Download ${row.title}`}
-                            onClick={() => fetchRow(rowKey, row.artist || '', row.title)}
-                        />
-                        {state?.state === 'error' ? (
-                            <span className={styles.requestError}>{state.label}</span>
-                        ) : null}
-                    </>
-                )}
-            </div>
-        );
-    };
+    const renderRow = (row: DiscoverRow, rowKey: string) => (
+        <SearchTrackRow
+            key={rowKey}
+            onOpenArtist={(name) =>
+                navigate(`${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(name)}`)
+            }
+            row={row}
+            serverId={server?.id}
+            target={target}
+        />
+    );
 
     return (
         <section className={`${styles.section} ${styles.searchDiscover}`}>

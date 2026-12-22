@@ -9,7 +9,7 @@
  *                     their tracks gathered together (bridge /recent), i.e. "my latest downloads".
  */
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
@@ -25,7 +25,6 @@ import {
 import { FetchButton } from '/@/renderer/features/ndlb/fetch-button';
 import { splitColumns } from '/@/renderer/features/ndlb/mix-utils';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -54,18 +53,6 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
     const [requests, setRequests] = useState<Record<string, RequestState>>({});
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const requestBusy = useRef<Record<string, boolean>>({});
-    const [songStates, setSongStates] = useState<Record<string, FetchProgress>>({});
-    const songBusy = useRef<Record<string, boolean>>({});
-    // a poll loop must stop writing once the tab is gone (the lane can take minutes)
-    const aliveRef = useRef(true);
-
-    useEffect(() => {
-        aliveRef.current = true;
-
-        return () => {
-            aliveRef.current = false;
-        };
-    }, []);
 
     const latestQuery = useQuery({
         enabled: !!target,
@@ -119,27 +106,6 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                 }));
             } finally {
                 requestBusy.current[mbid] = false;
-            }
-        },
-        [target],
-    );
-
-    const fetchTrack = useCallback(
-        async (key: string, artist: string, title: string) => {
-            if (!target || songBusy.current[key]) {
-                return;
-            }
-            songBusy.current[key] = true;
-            try {
-                await fetchSingleTrack(
-                    target as BridgeTarget,
-                    artist,
-                    title,
-                    (next) => setSongStates((prev) => ({ ...prev, [key]: next })),
-                    () => aliveRef.current,
-                );
-            } finally {
-                songBusy.current[key] = false;
             }
         },
         [target],
@@ -321,9 +287,6 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                                     return (
                                         <TrackRow
                                             key={key}
-                                            onFetch={() =>
-                                                fetchTrack(key, song.artist || '', title)
-                                            }
                                             onOpenArtist={openArtistName}
                                             onRemix={(artist, title2) =>
                                                 setRemixTarget({ artist, title: title2 })
@@ -336,7 +299,6 @@ export const FreshDiscoveriesTab = ({ target }: { target?: BridgeTarget | null }
                                                 preview: song.preview,
                                                 title,
                                             }}
-                                            state={songStates[key]}
                                             target={target}
                                         />
                                     );

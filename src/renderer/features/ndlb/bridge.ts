@@ -1,3 +1,5 @@
+import { firstCredit } from '/@/renderer/features/ndlb/credit';
+
 /**
  * Client for the navidrome-lidarr-bridge (the Navidrome-side "missing albums" service).
  *
@@ -665,15 +667,30 @@ export interface RemixItem {
     year?: string;
 }
 
-/** GET /remixes?title=&artist=&limit=10 — remix/extended variants of a track. */
+/**
+ * GET /remixes?title=&artist=&limit=10[&refresh=1] — remix/extended variants of a track.
+ *
+ * The artist param is a SEARCH query, so it is built from the FIRST credit only (credit.ts):
+ * sending a joined credit line ("Armin van Buuren • Avalan") matched nothing while the endpoint
+ * itself was healthy. The caller keeps the full credit for its own row filtering.
+ * `refresh=1` forces the bridge's synchronous multi-source fan-out (the Remix window's reload).
+ */
 export const fetchRemixes = async (
     target: BridgeTarget,
     title: string,
     artist: string,
     limit = 10,
-    opts?: { signal?: AbortSignal },
+    opts?: { refresh?: boolean; signal?: AbortSignal },
 ): Promise<RemixesResponse> => {
-    const params = new URLSearchParams({ artist, limit: String(limit), title });
+    const params = new URLSearchParams({
+        artist: firstCredit(artist),
+        limit: String(limit),
+        title,
+    });
+
+    if (opts?.refresh) {
+        params.set('refresh', '1');
+    }
 
     const res = await fetch(`${target.baseUrl}/remixes?${params.toString()}`, {
         headers: authHeaders(target),
@@ -781,6 +798,7 @@ export interface DiscoverTopSongs {
     count?: number;
     error?: string;
     generatedAt?: number;
+    pending?: boolean;
     songs?: DiscoverTopSong[];
     source?: string;
 }
@@ -1569,6 +1587,8 @@ export interface SimilarSongsResponse {
     generatedAt?: number;
     items?: SimilarSongRow[];
     neighbours?: string[];
+    /** the bridge is still walking the explore graph: poll, do not treat as empty */
+    pending?: boolean;
     source?: string;
     via?: string;
 }

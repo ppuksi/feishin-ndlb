@@ -7,9 +7,16 @@
  * (brackets dropped, lowercased): a variant with the same base title survives, a different song
  * does not. Each row has a 30 s preview, a golden R (fetch the variant into the library through
  * the single-song lane) or an "In library" badge.
+ *
+ * The header carries a reload glyph (tempus ndlb.64): `refresh=1` makes the bridge re-run its
+ * whole source fan-out synchronously, so the previous list is cleared and a "Searching…" line is
+ * shown while it runs instead of leaving the owner staring at "No remixes found".
+ *
+ * The fetch state of a variant row is the shared registry entry (fetch-registry.ts), so the same
+ * variant reads the same in every other row/window.
  */
-import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 
 import styles from './discover.module.css';
 
@@ -22,9 +29,9 @@ import {
     type RemixItem,
 } from '/@/renderer/features/ndlb/bridge';
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { useCurrentServer } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
@@ -130,20 +137,90 @@ const keepVariant = (item: RemixItem, artist: string, title: string): boolean =>
     );
 };
 
+const RemixDialogRow = ({
+    artist,
+    item,
+    serverId,
+    target,
+}: {
+    /** the SEED artist (the variant is fetched under it, not under the row's own credit) */
+    artist: string;
+    item: RemixItem;
+    serverId?: string;
+    target: BridgeTarget | null;
+}) => {
+    const state = useFetchState(artist, item.title);
+    const pending = state?.state === 'pending';
+    const done = state?.state === 'success';
+    // an owned variant carries its songId (bridge, live): golden play. Just fetched: the
+    // registry entry's songId. The badge is only for an owned row with no id at all.
+    const songId = item.songId || (done ? state?.songId : '') || '';
+    const ownedNow = Boolean(item.owned || done);
+
+    return (
+        <div className={styles.remixDialogRow}>
+            <div className={styles.songCols}>
+                <span className={styles.songName} title={item.title}>
+                    {item.title}
+                </span>
+                <span className={styles.songMeta}>
+                    {[
+                        item.artist || artist,
+                        item.album,
+                        item.durationMs
+                            ? `${Math.floor(item.durationMs / 60000)}:${String(
+                                  Math.floor((item.durationMs % 60000) / 1000),
+                              ).padStart(2, '0')}`
+                            : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </span>
+            </div>
+            <PreviewButton
+                lazy={
+                    target
+                        ? songId
+                            ? () => fetchLibPreview(target, songId)
+                            : item.deezerId
+                              ? () => fetchFreshPreview(target, item.deezerId as string)
+                              : undefined
+                        : undefined
+                }
+                title={item.title}
+                url={item.preview}
+            />
+            {ownedNow ? (
+                songId && serverId ? (
+                    <LibraryPlayButton serverId={serverId} songId={songId} title={item.title} />
+                ) : (
+                    <InLibraryMark />
+                )
+            ) : (
+                <FetchButton
+                    busy={pending}
+                    hint={`Download ${item.title}`}
+                    onClick={() => {
+                        if (target) {
+                            void startFetch(target, artist, item.title);
+                        }
+                    }}
+                />
+            )}
+            {state?.state === 'error' ? (
+                <span className={styles.requestError}>{state.label}</span>
+            ) : null}
+        </div>
+    );
+};
+
 export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose: () => void }) => {
     const server = useCurrentServer();
+    const queryClient = useQueryClient();
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
-    const [jobs, setJobs] = useState<Record<string, FetchProgress>>({});
     const [sort, setSort] = useState<RemixSort>('library');
-    const busy = useRef<Record<string, boolean>>({});
-    const alive = useRef(true);
-
-    useEffect(() => {
-        alive.current = true;
-        return () => {
-            alive.current = false;
-        };
-    }, []);
+    const [reloading, setReloading] = useState(false);
+    const [reloadError, setReloadError] = useState('');
 
     useEffect(() => {
         let cancelled = false;
@@ -170,11 +247,13 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
 
+    const remixKey = ['ndlb', 'remixes', target?.baseUrl, title, artist];
+
     const remixQuery = useQuery({
         enabled: !!target && !!title,
         queryFn: ({ signal }) =>
             fetchRemixes(target as BridgeTarget, title, artist, 20, { signal }),
-        queryKey: ['ndlb', 'remixes', target?.baseUrl, title, artist],
+        queryKey: remixKey,
         // a cold remix answer comes back pending: the bridge fills it in the background
         refetchInterval: (query) =>
             (query.state.data as undefined | { pending?: boolean })?.pending ? 2500 : false,
@@ -182,59 +261,31 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
         staleTime: 30 * 60 * 1000,
     });
 
-    const fetchRemix = useCallback(
-        async (item: RemixItem) => {
-            if (!target) {
-                return;
-            }
-            const key = `${item.title}|${item.artist}`;
-            if (busy.current[key]) {
-                return;
-            }
-            busy.current[key] = true;
-            setJobs((prev) => ({ ...prev, [key]: { label: 'Starting…', state: 'pending' } }));
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artist,
-                    item.title,
-                    (next) => {
-                        if (alive.current) {
-                            setJobs((prev) => ({ ...prev, [key]: next }));
-                        }
-                    },
-                    () => alive.current,
-                );
-            } catch (err) {
-                if (alive.current) {
-                    setJobs((prev) => ({
-                        ...prev,
-                        [key]: {
-                            label: err instanceof Error ? err.message : 'fetch failed',
-                            state: 'error',
-                        },
-                    }));
-                }
-            } finally {
-                busy.current[key] = false;
-            }
-        },
-        [artist, target],
-    );
+    /** Manual reload: refresh=1 makes the bridge re-run its sources; drop the old list first. */
+    const reload = useCallback(async () => {
+        if (!target || reloading) {
+            return;
+        }
+        setReloading(true);
+        setReloadError('');
+        // the same key remixQuery uses (baseUrl is defined here: target was resolved)
+        const key = ['ndlb', 'remixes', target.baseUrl, title, artist];
+        queryClient.setQueryData(key, undefined);
+        try {
+            const res = await fetchRemixes(target, title, artist, 20, { refresh: true });
+            queryClient.setQueryData(key, res);
+        } catch (err) {
+            setReloadError(err instanceof Error ? err.message : 'Remix search failed');
+        } finally {
+            setReloading(false);
+        }
+    }, [artist, queryClient, reloading, target, title]);
 
     const items = sortRemixes(
-        (remixQuery.data?.items ?? [])
-            .filter((it) => keepVariant(it, artist, title))
-            .map((it) => {
-                // a variant fetched in this window is owned even though the cached query is older
-                const job = jobs[`${it.title}|${it.artist}`];
-
-                return job?.state === 'success' && job.songId
-                    ? { ...it, owned: true, songId: it.songId || job.songId }
-                    : it;
-            }),
+        (remixQuery.data?.items ?? []).filter((it) => keepVariant(it, artist, title)),
         sort,
     );
+    const searching = reloading || Boolean(remixQuery.data?.pending && items.length === 0);
 
     return (
         <div
@@ -254,6 +305,16 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                         </span>
                     </div>
                     <button
+                        aria-label="Reload remixes"
+                        className={styles.remixClose}
+                        disabled={!target || reloading}
+                        onClick={reload}
+                        title="Search again: the bridge re-runs its sources (refresh=1)"
+                        type="button"
+                    >
+                        ↻
+                    </button>
+                    <button
                         aria-label="Close remixes"
                         className={styles.remixClose}
                         onClick={onClose}
@@ -263,10 +324,14 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                     </button>
                 </div>
                 <div className={styles.remixBody}>
-                    {target === undefined || remixQuery.isLoading ? (
+                    {target === undefined || (remixQuery.isLoading && !reloading) ? (
                         <Spinner container size={20} />
                     ) : target === null ? (
                         <span className={styles.empty}>No bridge configured.</span>
+                    ) : reloadError ? (
+                        <span className={styles.requestError}>
+                            Remixes lookup failed: {reloadError}
+                        </span>
                     ) : remixQuery.error || remixQuery.data?.error ? (
                         <span className={styles.requestError}>
                             Remixes lookup failed:{' '}
@@ -274,8 +339,11 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                 ? remixQuery.error.message
                                 : remixQuery.data?.error}
                         </span>
-                    ) : remixQuery.data?.pending && items.length === 0 ? (
-                        <Spinner container size={20} />
+                    ) : searching ? (
+                        <div className={styles.info}>
+                            <Spinner size={16} /> Searching… the bridge fans out its sources; this
+                            can take a minute.
+                        </div>
                     ) : items.length === 0 ? (
                         <span className={styles.empty}>No remixes found for this track.</span>
                     ) : (
@@ -299,82 +367,15 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
                                 </span>
                             </div>
                             <div className={styles.remixRows}>
-                                {items.map((rx) => {
-                                    const key = `${rx.title}|${rx.artist}`;
-                                    const job = jobs[key];
-                                    const pending = job?.state === 'pending';
-                                    const done = job?.state === 'success';
-                                    // an owned variant carries its songId (bridge, live): golden
-                                    // play. Just fetched: the job's songId. The badge is only for
-                                    // an owned row with no id at all.
-                                    const songId = rx.songId || (done ? job?.songId : '') || '';
-                                    const ownedNow = Boolean(rx.owned || done);
-
-                                    return (
-                                        <div className={styles.remixDialogRow} key={key}>
-                                            <div className={styles.songCols}>
-                                                <span className={styles.songName} title={rx.title}>
-                                                    {rx.title}
-                                                </span>
-                                                <span className={styles.songMeta}>
-                                                    {[
-                                                        rx.artist || artist,
-                                                        rx.album,
-                                                        rx.durationMs
-                                                            ? `${Math.floor(rx.durationMs / 60000)}:${String(
-                                                                  Math.floor(
-                                                                      (rx.durationMs % 60000) /
-                                                                          1000,
-                                                                  ),
-                                                              ).padStart(2, '0')}`
-                                                            : '',
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(' · ')}
-                                                </span>
-                                            </div>
-                                            <PreviewButton
-                                                lazy={
-                                                    target
-                                                        ? songId
-                                                            ? () => fetchLibPreview(target, songId)
-                                                            : rx.deezerId
-                                                              ? () =>
-                                                                    fetchFreshPreview(
-                                                                        target,
-                                                                        rx.deezerId as string,
-                                                                    )
-                                                              : undefined
-                                                        : undefined
-                                                }
-                                                title={rx.title}
-                                                url={rx.preview}
-                                            />
-                                            {ownedNow ? (
-                                                songId && server?.id ? (
-                                                    <LibraryPlayButton
-                                                        serverId={server.id}
-                                                        songId={songId}
-                                                        title={rx.title}
-                                                    />
-                                                ) : (
-                                                    <InLibraryMark />
-                                                )
-                                            ) : (
-                                                <FetchButton
-                                                    busy={pending}
-                                                    hint={`Download ${rx.title}`}
-                                                    onClick={() => fetchRemix(rx)}
-                                                />
-                                            )}
-                                            {job?.state === 'error' ? (
-                                                <span className={styles.requestError}>
-                                                    {job.label}
-                                                </span>
-                                            ) : null}
-                                        </div>
-                                    );
-                                })}
+                                {items.map((rx) => (
+                                    <RemixDialogRow
+                                        artist={artist}
+                                        item={rx}
+                                        key={`${rx.title}|${rx.artist}`}
+                                        serverId={server?.id}
+                                        target={target}
+                                    />
+                                ))}
                             </div>
                         </>
                     )}

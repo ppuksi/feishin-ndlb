@@ -11,14 +11,13 @@ import type { TracklistResponse } from '/@/renderer/features/ndlb/bridge';
  * enriches 1001Tracklists and description lines with Deezer preview/cover + ownership, so the
  * rows carry the same data as the chart rows.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import styles from './discover.module.css';
 
 import { type BridgeTarget, loadBridgeTarget } from '/@/renderer/features/ndlb/bridge';
 import { type RemixTarget, RemixWindow } from '/@/renderer/features/ndlb/remix-window';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { TrackRow, type TrackRowData } from '/@/renderer/features/ndlb/track-row';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
@@ -56,19 +55,7 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
     const server = useCurrentServer();
     const navigate = useNavigate();
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
-    const [rowStates, setRowStates] = useState<Record<string, FetchProgress>>({});
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
-    const busy = useRef<Record<string, boolean>>({});
-    const generations = useRef<Record<string, number>>({});
-    const alive = useRef(true);
-
-    useEffect(() => {
-        alive.current = true;
-
-        return () => {
-            alive.current = false;
-        };
-    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -83,36 +70,6 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
             cancelled = true;
         };
     }, [server?.url]);
-
-    const fetchRow = useCallback(
-        async (rowKey: string, artist: string, title: string) => {
-            if (!target || busy.current[rowKey]) {
-                return;
-            }
-
-            busy.current[rowKey] = true;
-            const generation = (generations.current[rowKey] ?? 0) + 1;
-            generations.current[rowKey] = generation;
-            const isAlive = () => alive.current && generations.current[rowKey] === generation;
-
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artist,
-                    title,
-                    (next) => {
-                        if (isAlive()) {
-                            setRowStates((prev) => ({ ...prev, [rowKey]: next }));
-                        }
-                    },
-                    isAlive,
-                );
-            } finally {
-                busy.current[rowKey] = false;
-            }
-        },
-        [target],
-    );
 
     if (state.state === 'loading') {
         return (
@@ -187,10 +144,8 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
 
                     return (
                         <TrackRow
+                            hideFetch={!artist}
                             key={rowKey}
-                            onFetch={
-                                artist && title ? () => fetchRow(rowKey, artist, title) : undefined
-                            }
                             onOpenArtist={(name) =>
                                 navigate(
                                     `${AppRoute.DISCOVER_ARTIST_NAME}?name=${encodeURIComponent(
@@ -203,7 +158,6 @@ export const TracklistPanel = ({ state }: { state: TracklistState }) => {
                             }
                             row={row}
                             serverId={server?.id}
-                            state={rowStates[rowKey]}
                             target={target ?? null}
                         />
                     );

@@ -10,6 +10,7 @@ import {
     updateMixFeeds,
 } from '/@/renderer/features/ndlb/bridge';
 import { type GigsView, readGigsView, writeGigsView } from '/@/renderer/features/ndlb/gigs-view';
+import { clearLocalMarkers } from '/@/renderer/features/ndlb/local-markers';
 import {
     MIX_ENGINES,
     type MixedBag,
@@ -515,6 +516,28 @@ export const NdlbSettings = memo(() => {
             description:
                 'Your own Discover tags and collections, the same lists the DJ Sets page uses.',
             title: 'Discover tags',
+        },
+        {
+            control: (
+                <Button
+                    onClick={() => {
+                        const removed = clearLocalMarkers();
+                        toast.success({
+                            message:
+                                removed > 0
+                                    ? `Cleared ${removed} local marker${removed === 1 ? '' : 's'}`
+                                    : 'No local markers stored',
+                        });
+                    }}
+                    size="compact-sm"
+                    variant="subtle"
+                >
+                    Clear local markers
+                </Button>
+            ),
+            description:
+                'Drops what this client remembers about your library: fetched-song ids, cached missing-album lists and the Discover landing snapshot. Your bridge settings, tags and view preferences stay. Use it when the library changed behind the app.',
+            title: 'Clear local markers',
         },
     ];
 

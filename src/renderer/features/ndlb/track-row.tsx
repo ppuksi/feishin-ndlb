@@ -1,13 +1,20 @@
-import type { FetchProgress } from '/@/renderer/features/ndlb/song-fetch';
+import type { FetchProgress } from '/@/renderer/features/ndlb/fetch-registry';
 
 /**
- * One track row, the same everywhere (Discover artist top songs, Charts, the genre dive).
+ * One track row, the same everywhere (Discover artist top songs, Charts, the genre dive, the
+ * tracklist panel).
  *
  * The owner's rule: Discover is the reference layout — cover, clickable title and artist,
  * golden R (remixes, hidden on long DJ sets), 30 s preview, and the action on the right is a
  * golden play button when the track is owned, Fetch when it is not. Charts and the genre page
  * used to invent their own row (no cover, "In library" badge instead of a play button, title
  * jumping to the artist); both now render this component.
+ *
+ * The fetch state comes from the shared registry (fetch-registry.ts), NOT from props: the row
+ * subscribes to the entry for its own track, so a fetch started on one page reads the same on
+ * every other page and survives the row unmounting. `state` stays as an explicit override for
+ * a caller that knows better; `onFetch` overrides what the click does (default: start the
+ * registry job for this row's artist + title).
  */
 import {
     type BridgeTarget,
@@ -16,6 +23,7 @@ import {
 } from '/@/renderer/features/ndlb/bridge';
 import styles from '/@/renderer/features/ndlb/discover.module.css';
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
@@ -39,6 +47,8 @@ export interface TrackRowData {
 interface TrackRowProps {
     /** Discover album page for the title/album click (discography title match), when known */
     albumMbid?: string;
+    /** the credit the single-song lane is asked for (defaults to the row's own artist) */
+    fetchArtist?: string;
     /** hide the Fetch button (a chart that cannot be fetched from this lane) */
     hideFetch?: boolean;
     onFetch?: () => void;
@@ -47,13 +57,14 @@ interface TrackRowProps {
     onRemix?: (artist: string, title: string) => void;
     row: TrackRowData;
     serverId?: string;
-    /** Fetch state for this row (pending / success / error + label) */
+    /** explicit fetch state (normally the registry entry for this row's track) */
     state?: FetchProgress;
     target?: BridgeTarget | null;
 }
 
 export const TrackRow = ({
     albumMbid,
+    fetchArtist,
     hideFetch,
     onFetch,
     onOpenAlbum,
@@ -61,9 +72,14 @@ export const TrackRow = ({
     onRemix,
     row,
     serverId,
-    state,
+    state: stateOverride,
     target,
 }: TrackRowProps) => {
+    const artistName = fetchArtist ?? row.artist ?? '';
+    // one registry entry per track: every row for this track reads the same state
+    const registryState = useFetchState(artistName, row.title);
+    const state = stateOverride ?? registryState;
+
     const owned = Boolean(row.owned);
     // a just-fetched row carries its songId in the fetch state: same golden play, no "In library"
     // badge (the badge is only for an owned row whose id we do not have)
@@ -78,6 +94,17 @@ export const TrackRow = ({
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const canRemix = Boolean(onRemix) && remixEligible(row.durationMs);
+    const canFetch = Boolean(onFetch) || Boolean(target);
+
+    const triggerFetch = () => {
+        if (onFetch) {
+            onFetch();
+            return;
+        }
+        if (target) {
+            void startFetch(target, artistName, row.title);
+        }
+    };
 
     return (
         <div className={styles.trackRow}>
@@ -180,12 +207,12 @@ export const TrackRow = ({
                 ) : owned ? (
                     // owned but no songId to play: never fall through to Fetch and pull a second copy
                     <InLibraryMark />
-                ) : !hideFetch && onFetch ? (
+                ) : !hideFetch && canFetch ? (
                     <FetchButton
                         busy={pending}
                         done={done}
                         hint={`Download ${row.title}`}
-                        onClick={onFetch}
+                        onClick={triggerFetch}
                     />
                 ) : null}
             </span>

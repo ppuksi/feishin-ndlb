@@ -1,8 +1,9 @@
 import clsx from 'clsx';
-import { lazy, MouseEvent, Suspense, useState } from 'react';
+import { lazy, MouseEvent, Suspense, useEffect, useState } from 'react';
 
 import styles from './playerbar.module.css';
 
+import { startNdlbPrefetch } from '/@/renderer/features/ndlb/prefetch';
 import {
     remixEligible,
     RemixRButton,
@@ -35,6 +36,11 @@ export const Playerbar = () => {
     const isMobile = useIsMobile();
     const currentSong = usePlayerSong();
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
+
+    // the ndlb +5 s track-settled warm-up watches the player once for the whole app
+    useEffect(() => {
+        startNdlbPrefetch();
+    }, []);
 
     const handleToggleFullScreenPlayer = (e?: KeyboardEvent | MouseEvent<HTMLDivElement>) => {
         e?.stopPropagation();

@@ -7,7 +7,7 @@
  *
  * Actions: unowned album -> Request album (Lidarr, POST /request {mbid}); owned album -> Open in
  * library (the library album page). Each track not in the library has a Fetch button that goes
- * through the single-song lane (song-fetch.ts).
+ * through the single-song lane (fetch-registry.ts).
  */
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,12 +18,14 @@ import styles from './discover.module.css';
 import {
     bridgeCoverUrl,
     type BridgeTarget,
+    type DiscoverTrack,
     fetchAlbumDetail,
     fetchSimilarAlbums,
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
 import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
@@ -33,7 +35,6 @@ import {
     type RemixTarget,
     RemixWindow,
 } from '/@/renderer/features/ndlb/remix-window';
-import { type FetchProgress, fetchSingleTrack } from '/@/renderer/features/ndlb/song-fetch';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
@@ -64,6 +65,77 @@ const formatTotal = (ms?: number): string => {
     return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 };
 
+/**
+ * One tracklist row: the same shape this page always drew, with its fetch state read from the
+ * shared registry (fetch-registry.ts) instead of a page-level `tracks` map, so a fetch started
+ * here also shows on every other row for the same track.
+ */
+const AlbumTrackRow = ({
+    artistName,
+    index,
+    onRemix,
+    serverId,
+    target,
+    track,
+}: {
+    artistName: string;
+    index: number;
+    onRemix: (artist: string, title: string) => void;
+    serverId?: string;
+    target: BridgeTarget | null;
+    track: DiscoverTrack;
+}) => {
+    const state = useFetchState(artistName, track.title);
+    const pending = state?.state === 'pending';
+    const done = state?.state === 'success';
+    const fetchedSongId = done ? state?.songId || '' : '';
+    const knownSongId = fetchedSongId || track.songId;
+    const playSongId = knownSongId || lookupOwnedSong(artistName, track.title) || '';
+    const ownedNow = Boolean(track.owned || playSongId);
+
+    return (
+        <div className={styles.songRowStatic}>
+            <span className={styles.trackNumber}>{index + 1}</span>
+            <div className={styles.songCols}>
+                <span className={styles.songName} title={track.title}>
+                    {track.title}
+                </span>
+                <span className={styles.songMeta}>{formatMs(track.lengthMs)}</span>
+            </div>
+            {remixEligible(track.lengthMs) ? (
+                <RemixRButton onOpen={() => onRemix(artistName, track.title)} title={track.title} />
+            ) : null}
+            {ownedNow ? (
+                playSongId ? (
+                    <LibraryPlayButton
+                        serverId={serverId}
+                        songId={playSongId}
+                        title={track.title}
+                    />
+                ) : (
+                    <InLibraryMark />
+                )
+            ) : (
+                <>
+                    <FetchButton
+                        busy={pending}
+                        done={done}
+                        hint={`Download ${track.title}`}
+                        onClick={() => {
+                            if (target) {
+                                void startFetch(target, artistName, track.title);
+                            }
+                        }}
+                    />
+                    {state?.state === 'error' ? (
+                        <span className={styles.requestError}>{state.label}</span>
+                    ) : null}
+                </>
+            )}
+        </div>
+    );
+};
+
 const DiscoverAlbumPage = () => {
     const { rgMbid } = useParams();
     const navigate = useNavigate();
@@ -73,19 +145,9 @@ const DiscoverAlbumPage = () => {
 
     const [target, setTarget] = useState<BridgeTarget | null | undefined>(undefined);
     const [request, setRequest] = useState<RowState>({ state: 'idle' });
-    const [tracks, setTracks] = useState<Record<string, FetchProgress>>({});
     const [remixTarget, setRemixTarget] = useState<null | RemixTarget>(null);
     const [refreshTick, setRefreshTick] = useState(0);
     const refreshOnce = useRef(false);
-    const trackJobs = useRef<Record<string, number>>({});
-    const trackBusy = useRef<Record<string, boolean>>({});
-
-    useEffect(() => {
-        return () => {
-            trackJobs.current = {};
-            trackBusy.current = {};
-        };
-    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -103,9 +165,6 @@ const DiscoverAlbumPage = () => {
 
     useEffect(() => {
         setRequest({ state: 'idle' });
-        setTracks({});
-        trackJobs.current = {};
-        trackBusy.current = {};
     }, [rgMbid]);
 
     const detailQuery = useQuery({
@@ -179,35 +238,6 @@ const DiscoverAlbumPage = () => {
             });
         }
     }, [rgMbid, target]);
-
-    const fetchTrack = useCallback(
-        async (key: string, title: string) => {
-            const artistName = album?.artistName || data?.artist?.name || '';
-            if (!target || !artistName || trackBusy.current[key]) {
-                return;
-            }
-            trackBusy.current[key] = true;
-            const generation = (trackJobs.current[key] ?? 0) + 1;
-            trackJobs.current[key] = generation;
-            const alive = () => trackJobs.current[key] === generation;
-            try {
-                await fetchSingleTrack(
-                    target,
-                    artistName,
-                    title,
-                    (next) => {
-                        if (alive()) {
-                            setTracks((prev) => ({ ...prev, [key]: next }));
-                        }
-                    },
-                    alive,
-                );
-            } finally {
-                trackBusy.current[key] = false;
-            }
-        },
-        [album?.artistName, data?.artist?.name, target],
-    );
 
     const facts = useMemo(() => {
         if (!album) {
@@ -417,66 +447,17 @@ const DiscoverAlbumPage = () => {
                     </div>
                 ) : (
                     <div className={styles.songList}>
-                        {trackList.map((track, index) => {
-                            const key = `${index}-${track.title}`;
-                            const state = tracks[key];
-                            const pending = state?.state === 'pending';
-                            const done = state?.state === 'success';
-                            const fetchedSongId = done ? state?.songId || '' : '';
-                            const knownSongId = fetchedSongId || track.songId;
-                            const playSongId =
-                                knownSongId || lookupOwnedSong(artistName, track.title) || '';
-                            const ownedNow = Boolean(track.owned || playSongId);
-                            return (
-                                <div className={styles.songRowStatic} key={key}>
-                                    <span className={styles.trackNumber}>{index + 1}</span>
-                                    <div className={styles.songCols}>
-                                        <span className={styles.songName} title={track.title}>
-                                            {track.title}
-                                        </span>
-                                        <span className={styles.songMeta}>
-                                            {formatMs(track.lengthMs)}
-                                        </span>
-                                    </div>
-                                    {remixEligible(track.lengthMs) ? (
-                                        <RemixRButton
-                                            onOpen={() =>
-                                                setRemixTarget({
-                                                    artist: artistName,
-                                                    title: track.title,
-                                                })
-                                            }
-                                            title={track.title}
-                                        />
-                                    ) : null}
-                                    {ownedNow ? (
-                                        playSongId ? (
-                                            <LibraryPlayButton
-                                                serverId={serverId}
-                                                songId={playSongId}
-                                                title={track.title}
-                                            />
-                                        ) : (
-                                            <InLibraryMark />
-                                        )
-                                    ) : (
-                                        <>
-                                            <FetchButton
-                                                busy={pending}
-                                                done={done}
-                                                hint={`Download ${track.title}`}
-                                                onClick={() => fetchTrack(key, track.title)}
-                                            />
-                                            {state?.state === 'error' ? (
-                                                <span className={styles.requestError}>
-                                                    {state.label}
-                                                </span>
-                                            ) : null}
-                                        </>
-                                    )}
-                                </div>
-                            );
-                        })}
+                        {trackList.map((track, index) => (
+                            <AlbumTrackRow
+                                artistName={artistName}
+                                index={index}
+                                key={`${index}-${track.title}`}
+                                onRemix={(artist, title) => setRemixTarget({ artist, title })}
+                                serverId={serverId}
+                                target={target}
+                                track={track}
+                            />
+                        ))}
                     </div>
                 )}
             </section>
