@@ -29,11 +29,11 @@ export interface FetchProgress {
     state: 'error' | 'pending' | 'success';
 }
 
-export const TRACK_POLL_MS = 2000;
-export const TRACK_POLL_LIMIT_MS = 11 * 60 * 1000;
-export const TRACK_POLL_MAX_FAILURES = 5;
+const TRACK_POLL_MS = 2000;
+const TRACK_POLL_LIMIT_MS = 11 * 60 * 1000;
+const TRACK_POLL_MAX_FAILURES = 5;
 /** how long to wait for Navidrome to index a landed file (songId) after the job said done */
-export const LANDED_SONG_WAIT_MS = 90 * 1000;
+const LANDED_SONG_WAIT_MS = 90 * 1000;
 
 /** finished entries kept for the session (a past success still paints the golden play) */
 const MAX_ENTRIES = 400;
@@ -46,8 +46,14 @@ const normKey = (value: string) =>
         .replace(/\s+/g, ' ')
         .trim();
 
-/** Registry key for one track: folded artist + folded title. */
-export const fetchKey = (artist: string, title: string) => `${normKey(artist)}|${normKey(title)}`;
+/**
+ * Registry key for one track on ONE bridge: base URL + folded artist + folded title. The base URL
+ * is part of the key on purpose: a bridge change (Settings -> ndlb baseUrl) must not let an entry
+ * from the old bridge answer for the new one (a stale success would block the new lane job and
+ * paint a play button for a song id the new server never had).
+ */
+const fetchKey = (baseUrl: string, artist: string, title: string) =>
+    `${normKey(baseUrl)}|${normKey(artist)}|${normKey(title)}`;
 
 interface Entry {
     artist: string;
@@ -218,7 +224,7 @@ const runJob = async (target: BridgeTarget, entry: Entry): Promise<void> => {
  * second POST.
  */
 export const startFetch = (target: BridgeTarget, artist: string, title: string): Promise<void> => {
-    const key = fetchKey(artist, title);
+    const key = fetchKey(target.baseUrl, artist, title);
     const existing = entries.get(key);
 
     if (existing && existing.progress.state !== 'error') {
@@ -240,9 +246,6 @@ export const startFetch = (target: BridgeTarget, artist: string, title: string):
     return runJob(target, entry);
 };
 
-export const getFetchState = (artist: string, title: string): FetchProgress | undefined =>
-    entries.get(fetchKey(artist, title))?.progress;
-
 const subscribe = (listener: () => void) => {
     listeners.add(listener);
 
@@ -252,8 +255,12 @@ const subscribe = (listener: () => void) => {
 };
 
 /** Subscribe a row to the registry entry for one track: the same answer on every screen. */
-export const useFetchState = (artist: string, title: string): FetchProgress | undefined => {
-    const key = fetchKey(artist, title);
+export const useFetchState = (
+    baseUrl: string,
+    artist: string,
+    title: string,
+): FetchProgress | undefined => {
+    const key = fetchKey(baseUrl || '', artist, title);
 
     return useSyncExternalStore(
         subscribe,

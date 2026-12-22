@@ -149,7 +149,7 @@ const RemixDialogRow = ({
     serverId?: string;
     target: BridgeTarget | null;
 }) => {
-    const state = useFetchState(artist, item.title);
+    const state = useFetchState(target?.baseUrl ?? '', artist, item.title);
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     // an owned variant carries its songId (bridge, live): golden play. Just fetched: the
@@ -268,9 +268,11 @@ export const RemixWindow = ({ artist, onClose, title }: RemixTarget & { onClose:
         }
         setReloading(true);
         setReloadError('');
-        // the same key remixQuery uses (baseUrl is defined here: target was resolved)
+        // the same key remixQuery uses (baseUrl is defined here: target was resolved). The old list
+        // is not written away: `searching` hides the rows while the fan-out runs (setQueryData with
+        // undefined is ignored by react-query v5, and removing the query would refetch it once more
+        // through the active observer).
         const key = ['ndlb', 'remixes', target.baseUrl, title, artist];
-        queryClient.setQueryData(key, undefined);
         try {
             const res = await fetchRemixes(target, title, artist, 20, { refresh: true });
             queryClient.setQueryData(key, res);

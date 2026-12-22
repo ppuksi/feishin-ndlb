@@ -145,14 +145,17 @@ const warm = async (myToken: number, song: NowPlaying) => {
         } catch {
             /* ignore */
         }
-    }
-    if (myToken !== token) {
-        return;
-    }
-    try {
-        await fetchMissing(target, song.artistId);
-    } catch {
-        /* ignore */
+
+        if (myToken !== token) {
+            return;
+        }
+        // the missing-albums list: cheap, and only meaningful with a real artist id (an empty id
+        // would ask the bridge GET /missing?id= and write a junk cache row)
+        try {
+            await fetchMissing(target, song.artistId);
+        } catch {
+            /* ignore */
+        }
     }
 };
 
@@ -165,8 +168,11 @@ const onTrack = (song?: Parameters<typeof nowPlayingOf>[0]) => {
 
     const now = Date.now();
 
-    if (next.key === lastKey && now - lastWarmAt < LANDING_TTL_MS) {
-        // the same track observed again (play/pause re-emits metadata): do not push the timer
+    // the same track observed again (the player re-emits metadata on play/pause) must not push
+    // the timer: neither while this track's own 5 s timer is armed (`timer !== null`, the warm has
+    // not stamped `lastWarmAt` yet) nor inside the TTL after a warm. A track that keeps playing
+    // for an hour re-warms once the TTL has passed.
+    if (next.key === lastKey && (timer !== null || now - lastWarmAt < LANDING_TTL_MS)) {
         return;
     }
 

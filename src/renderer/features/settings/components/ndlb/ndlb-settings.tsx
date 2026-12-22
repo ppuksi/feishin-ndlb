@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -113,6 +114,7 @@ const probeBridge = async (baseUrl: string): Promise<string> => {
 
 export const NdlbSettings = memo(() => {
     const currentServer = useCurrentServer();
+    const queryClient = useQueryClient();
     const [loaded, setLoaded] = useState(false);
     const [enabled, setEnabled] = useState(true);
     const [baseUrl, setBaseUrl] = useState('');
@@ -522,6 +524,9 @@ export const NdlbSettings = memo(() => {
                 <Button
                     onClick={() => {
                         const removed = clearLocalMarkers();
+                        // the react-query copies (landing, top songs, artist, remixes) go too, or a
+                        // cleared library would still paint from memory until the next TTL
+                        void queryClient.invalidateQueries({ queryKey: ['ndlb'] });
                         toast.success({
                             message:
                                 removed > 0

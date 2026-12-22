@@ -4,12 +4,20 @@
  *
  * Feishin remembers things on this client only: the fetched songs (`ndlb:owned-songs`, so a row
  * stays golden after a page change), the cached missing-album lists (`ndlb:missing:<bridge>|
- * <artistId>`) and the Discover landing snapshot (`ndlb:landing`). They are all hints about the
- * library, so when an album is deleted or re-indexed they can be wrong and nothing in the UI
- * offers to drop them. This clears those three stores and NOTHING else: the bridge config (`ndlb`),
- * the discover tags, the mixed bag and the gigs view are user settings and stay.
+ * <artistId>`, in the localStorage rows AND in bridge.ts's in-memory map) and the Discover landing
+ * snapshot (`ndlb:landing`). They are all hints about the library, so when an album is deleted or
+ * re-indexed they can be wrong and nothing in the UI offers to drop them. This clears those three
+ * stores and NOTHING else: the bridge config (`ndlb`), the discover tags, the mixed bag and the
+ * gigs view are user settings and stay.
+ *
+ * The in-memory copies matter: `clearMissingCache()` drops the /missing map too (fetchMissing
+ * short-circuits on it, so removing only the localStorage rows would keep serving the old list for
+ * up to its 5 min TTL). The settings handler additionally invalidates the `['ndlb']` react-query
+ * entries so a cached landing answer cannot survive either.
  */
-const MARKER_PREFIXES = ['ndlb:landing', 'ndlb:missing:', 'ndlb:owned-songs'];
+import { clearMissingCache } from '/@/renderer/features/ndlb/bridge';
+
+const MARKER_PREFIXES = ['ndlb:landing', 'ndlb:owned-songs'];
 
 export const clearLocalMarkers = (): number => {
     let removed = 0;
@@ -32,6 +40,8 @@ export const clearLocalMarkers = (): number => {
     } catch {
         /* localStorage unavailable: nothing was stored, nothing to clear */
     }
+
+    removed += clearMissingCache();
 
     return removed;
 };

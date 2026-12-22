@@ -236,6 +236,38 @@ export const invalidateMissingCache = (target: BridgeTarget, artistId: string): 
 };
 
 /**
+ * Drop every cached /missing answer, in memory and on disk. The settings "Clear local markers"
+ * row calls this: removing only the localStorage rows would leave the in-memory map serving the
+ * old lists for up to MISSING_CACHE_TTL_MS (fetchMissing short-circuits on it).
+ */
+export const clearMissingCache = (): number => {
+    let removed = 0;
+
+    missingCache.clear();
+
+    try {
+        const keys: string[] = [];
+
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+            const key = window.localStorage.key(i);
+
+            if (key && key.startsWith(MISSING_LS_PREFIX)) {
+                keys.push(key);
+            }
+        }
+
+        keys.forEach((key) => {
+            window.localStorage.removeItem(key);
+            removed += 1;
+        });
+    } catch {
+        /* localStorage unavailable: the in-memory cache is already cleared */
+    }
+
+    return removed;
+};
+
+/**
  * Synchronous cache read (no fetch): the Missing albums block calls this on mount so
  * revisiting an artist paints the list straight away instead of flashing "Checking the
  * library..." and refetching what the bridge has already answered. Any age: the component

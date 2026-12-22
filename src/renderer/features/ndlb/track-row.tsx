@@ -1,5 +1,3 @@
-import type { FetchProgress } from '/@/renderer/features/ndlb/fetch-registry';
-
 /**
  * One track row, the same everywhere (Discover artist top songs, Charts, the genre dive, the
  * tracklist panel).
@@ -10,11 +8,10 @@ import type { FetchProgress } from '/@/renderer/features/ndlb/fetch-registry';
  * used to invent their own row (no cover, "In library" badge instead of a play button, title
  * jumping to the artist); both now render this component.
  *
- * The fetch state comes from the shared registry (fetch-registry.ts), NOT from props: the row
- * subscribes to the entry for its own track, so a fetch started on one page reads the same on
- * every other page and survives the row unmounting. `state` stays as an explicit override for
- * a caller that knows better; `onFetch` overrides what the click does (default: start the
- * registry job for this row's artist + title).
+ * The fetch state comes from the shared registry (fetch-registry.ts), keyed by the bridge base
+ * URL + the row's artist credit + title: the row subscribes to the entry for its own track, so a
+ * fetch started on one page reads the same on every other page and survives the row unmounting.
+ * `onFetch` overrides what the click does (default: start the registry job for this row).
  */
 import {
     type BridgeTarget,
@@ -57,8 +54,6 @@ interface TrackRowProps {
     onRemix?: (artist: string, title: string) => void;
     row: TrackRowData;
     serverId?: string;
-    /** explicit fetch state (normally the registry entry for this row's track) */
-    state?: FetchProgress;
     target?: BridgeTarget | null;
 }
 
@@ -72,13 +67,11 @@ export const TrackRow = ({
     onRemix,
     row,
     serverId,
-    state: stateOverride,
     target,
 }: TrackRowProps) => {
     const artistName = fetchArtist ?? row.artist ?? '';
-    // one registry entry per track: every row for this track reads the same state
-    const registryState = useFetchState(artistName, row.title);
-    const state = stateOverride ?? registryState;
+    // one registry entry per track on this bridge: every row for it reads the same state
+    const state = useFetchState(target?.baseUrl ?? '', artistName, row.title);
 
     const owned = Boolean(row.owned);
     // a just-fetched row carries its songId in the fetch state: same golden play, no "In library"

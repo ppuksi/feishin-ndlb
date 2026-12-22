@@ -58,7 +58,7 @@ const writeStore = (store: Store) => {
 };
 
 /** JSON of a query key, or null when a part cannot survive a round trip. */
-export const landingKeyOf = (key: unknown[]): null | string => {
+const landingKeyOf = (key: unknown[]): null | string => {
     if (key.some((part) => part === undefined)) {
         return null;
     }
@@ -87,8 +87,14 @@ export const hydrateLanding = (queryClient: QueryClient, baseUrl: string): numbe
         }
 
         try {
-            queryClient.setQueryData(JSON.parse(row.key) as unknown[], row.data);
-            hydrated += 1;
+            const parsed = JSON.parse(row.key) as unknown[];
+
+            // never overwrite an answer that is already in memory (the warm-up writes some of these
+            // keys): setQueryData would stamp it fresh for another full TTL
+            if (queryClient.getQueryData(parsed) === undefined) {
+                queryClient.setQueryData(parsed, row.data);
+                hydrated += 1;
+            }
         } catch {
             /* one corrupt row must not cost the rest of the snapshot */
         }

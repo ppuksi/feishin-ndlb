@@ -59,7 +59,7 @@ const SearchTrackRow = ({
     serverId?: string;
     target: BridgeTarget;
 }) => {
-    const state = useFetchState(row.artist || '', row.title);
+    const state = useFetchState(target.baseUrl, row.artist || '', row.title);
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const fetchedSongId = done ? state?.songId || '' : '';

@@ -85,7 +85,7 @@ const AlbumTrackRow = ({
     target: BridgeTarget | null;
     track: DiscoverTrack;
 }) => {
-    const state = useFetchState(artistName, track.title);
+    const state = useFetchState(target?.baseUrl ?? '', artistName, track.title);
     const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const fetchedSongId = done ? state?.songId || '' : '';
