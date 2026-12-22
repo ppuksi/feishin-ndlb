@@ -28,7 +28,12 @@ import {
     loadBridgeTarget,
     type RemixItem,
 } from '/@/renderer/features/ndlb/bridge';
-import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import {
+    FetchAction,
+    FetchWord,
+    fetchWord,
+    InLibraryMark,
+} from '/@/renderer/features/ndlb/fetch-button';
 import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { PreviewButton } from '/@/renderer/features/ndlb/preview-button';
@@ -150,7 +155,6 @@ const RemixDialogRow = ({
     target: BridgeTarget | null;
 }) => {
     const state = useFetchState(target?.baseUrl ?? '', artist, item.title);
-    const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     // an owned variant carries its songId (bridge, live): golden play. Just fetched: the
     // registry entry's songId. The badge is only for an owned row with no id at all.
@@ -164,17 +168,21 @@ const RemixDialogRow = ({
                     {item.title}
                 </span>
                 <span className={styles.songMeta}>
-                    {[
-                        item.artist || artist,
-                        item.album,
-                        item.durationMs
-                            ? `${Math.floor(item.durationMs / 60000)}:${String(
-                                  Math.floor((item.durationMs % 60000) / 1000),
-                              ).padStart(2, '0')}`
-                            : '',
-                    ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    {fetchWord(state) ? (
+                        <FetchWord state={state} />
+                    ) : (
+                        [
+                            item.artist || artist,
+                            item.album,
+                            item.durationMs
+                                ? `${Math.floor(item.durationMs / 60000)}:${String(
+                                      Math.floor((item.durationMs % 60000) / 1000),
+                                  ).padStart(2, '0')}`
+                                : '',
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')
+                    )}
                 </span>
             </div>
             <PreviewButton
@@ -197,19 +205,16 @@ const RemixDialogRow = ({
                     <InLibraryMark />
                 )
             ) : (
-                <FetchButton
-                    busy={pending}
+                <FetchAction
                     hint={`Download ${item.title}`}
                     onClick={() => {
                         if (target) {
                             void startFetch(target, artist, item.title);
                         }
                     }}
+                    state={state}
                 />
             )}
-            {state?.state === 'error' ? (
-                <span className={styles.requestError}>{state.label}</span>
-            ) : null}
         </div>
     );
 };

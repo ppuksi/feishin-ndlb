@@ -19,7 +19,12 @@ import {
     fetchLibPreview,
 } from '/@/renderer/features/ndlb/bridge';
 import styles from '/@/renderer/features/ndlb/discover.module.css';
-import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import {
+    FetchAction,
+    FetchWord,
+    fetchWord,
+    InLibraryMark,
+} from '/@/renderer/features/ndlb/fetch-button';
 import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
@@ -86,8 +91,6 @@ export const TrackRow = ({
         : lookupOwnedSong(target?.baseUrl ?? '', row.artist || '', row.title);
     const playSongId = knownSongId || rememberedSongId || '';
     const playable = Boolean(playSongId);
-    const pending = state?.state === 'pending';
-    const done = state?.state === 'success';
     const canRemix = Boolean(onRemix) && remixEligible(row.durationMs);
     const canFetch = Boolean(onFetch) || Boolean(target);
 
@@ -143,32 +146,40 @@ export const TrackRow = ({
                     </span>
                 )}
                 <span className={styles.songMeta}>
-                    {row.artist ? (
-                        onOpenArtist ? (
-                            <button
-                                className={`${styles.textLink} ${styles.metaLink}`}
-                                onClick={() => onOpenArtist(row.artist as string)}
-                                title={`Open ${row.artist}: albums, top songs, remixes and DJ sets`}
-                                type="button"
-                            >
-                                {row.artist}
-                            </button>
-                        ) : (
-                            row.artist
-                        )
-                    ) : null}
-                    {row.artist && row.album ? ' · ' : ''}
-                    {row.album && albumMbid && onOpenAlbum ? (
-                        <button
-                            className={`${styles.textLink} ${styles.metaLink}`}
-                            onClick={() => onOpenAlbum(albumMbid)}
-                            title={`Open ${row.album}`}
-                            type="button"
-                        >
-                            {row.album}
-                        </button>
+                    {fetchWord(state) ? (
+                        // the registry's word for this row's fetch takes the meta line: the lane's
+                        // own status while the job runs, the reason when it failed
+                        <FetchWord state={state} />
                     ) : (
-                        row.album || ''
+                        <>
+                            {row.artist ? (
+                                onOpenArtist ? (
+                                    <button
+                                        className={`${styles.textLink} ${styles.metaLink}`}
+                                        onClick={() => onOpenArtist(row.artist as string)}
+                                        title={`Open ${row.artist}: albums, top songs, remixes and DJ sets`}
+                                        type="button"
+                                    >
+                                        {row.artist}
+                                    </button>
+                                ) : (
+                                    row.artist
+                                )
+                            ) : null}
+                            {row.artist && row.album ? ' · ' : ''}
+                            {row.album && albumMbid && onOpenAlbum ? (
+                                <button
+                                    className={`${styles.textLink} ${styles.metaLink}`}
+                                    onClick={() => onOpenAlbum(albumMbid)}
+                                    title={`Open ${row.album}`}
+                                    type="button"
+                                >
+                                    {row.album}
+                                </button>
+                            ) : (
+                                row.album || ''
+                            )}
+                        </>
                     )}
                 </span>
             </div>
@@ -203,17 +214,13 @@ export const TrackRow = ({
                     // owned but no songId to play: never fall through to Fetch and pull a second copy
                     <InLibraryMark />
                 ) : !hideFetch && canFetch ? (
-                    <FetchButton
-                        busy={pending}
-                        done={done}
+                    <FetchAction
                         hint={`Download ${row.title}`}
                         onClick={triggerFetch}
+                        state={state}
                     />
                 ) : null}
             </span>
-            {state?.state === 'error' ? (
-                <span className={styles.requestError}>{state.label}</span>
-            ) : null}
         </div>
     );
 };

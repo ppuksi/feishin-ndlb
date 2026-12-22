@@ -23,6 +23,8 @@ import { rememberOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
 import { queryClient } from '/@/renderer/lib/react-query';
 
 export interface FetchProgress {
+    /** the lane's own error text (tooltip on a failed row), when it sent one */
+    detail?: string;
     label: string;
     /** Navidrome song id of the landed track (success): what the golden play button needs */
     songId?: string;
@@ -103,22 +105,49 @@ const trim = () => {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-const terminal = (res: Job): FetchProgress | null => {
-    if (res.already || res.status === 'done') {
+/** The lane's own status word, the same wording tempus shows on a row (NdlbActions.fetchLabel). */
+const statusWord = (status?: string): string => {
+    if (status === 'downloading') {
+        return 'Downloading…';
+    }
+    if (status === 'queued') {
+        return 'Queued…';
+    }
+    if (status === 'searching') {
+        return 'Searching…';
+    }
+
+    return 'Fetching…';
+};
+
+/**
+ * A terminal answer, SUCCESS OR FAILURE (tempus NdlbFetches keeps the two apart too: `done` lands
+ * the row, any other terminal state fails it). Reading `done` first is what keeps a `not_found`
+ * from being mistaken for a landed job: the row said "Added, waiting for the library…" for the
+ * whole songId wait before dropping back to the download icon.
+ */
+type Verdict = { detail?: string; label: string; state: 'error' | 'success' };
+
+const verdict = (res: Job): null | Verdict => {
+    if (res.already) {
+        return { label: 'Already in library', state: 'success' };
+    }
+    if (res.status === 'done') {
+        return { label: 'Downloaded', state: 'success' };
+    }
+    // a zero-response search can mean the lane's Soulseek connection flapped
+    if (res.status === 'not_found') {
         return {
-            label: res.already ? 'Already in library' : 'Downloaded',
-            state: 'success',
+            detail: res.error || undefined,
+            label: 'No results, try again',
+            state: 'error',
         };
     }
-    if (res.status === 'not_found') {
-        // a zero-response search can mean the lane's Soulseek connection flapped
-        return { label: 'No results, try again', state: 'error' };
-    }
     if (res.status === 'lane_unhealthy') {
-        return { label: 'Single lane is down', state: 'error' };
+        return { detail: res.error || undefined, label: 'Single lane is down', state: 'error' };
     }
     if (res.status === 'failed' || res.status === 'interrupted') {
-        return { label: 'Fetch failed', state: 'error' };
+        return { detail: res.error || undefined, label: 'Fetch failed', state: 'error' };
     }
 
     return null;
@@ -157,15 +186,19 @@ const runJob = async (target: BridgeTarget, entry: Entry): Promise<void> => {
         const started = Date.now();
         let doneSince = 0;
         let failures = 0;
-        let done = terminal(first);
+        const firstVerdict = verdict(first);
 
-        if (done) {
+        if (firstVerdict) {
+            if (firstVerdict.state === 'error') {
+                report(firstVerdict);
+                return;
+            }
             if (first.songId) {
-                report({ ...done, songId: first.songId });
+                report({ ...firstVerdict, songId: first.songId });
                 return;
             }
             if (!first.id) {
-                report(done);
+                report(firstVerdict);
                 return;
             }
             // done, but the library index has not caught up: poll the same job for the songId
@@ -175,34 +208,35 @@ const runJob = async (target: BridgeTarget, entry: Entry): Promise<void> => {
             report({ label: first.error || 'No job started', state: 'error' });
             return;
         }
+        // the POST itself answers the lane's first word (queued / searching), so the row never
+        // sits on "Fetching…" while the first poll is still 2 s away
+        report({ label: statusWord(first.status), state: 'pending' });
         while (Date.now() - started < TRACK_POLL_LIMIT_MS) {
             await sleep(TRACK_POLL_MS);
             try {
                 const job = await fetchTrackJob(target, first.id);
                 failures = 0;
-                done = terminal(job);
-                if (done) {
+                const seen = verdict(job);
+                if (seen) {
+                    if (seen.state === 'error') {
+                        report(seen);
+                        return;
+                    }
                     if (job.songId) {
-                        report({ ...done, songId: job.songId });
+                        report({ ...seen, songId: job.songId });
                         return;
                     }
                     if (!doneSince) {
                         doneSince = Date.now();
                     }
                     if (Date.now() - doneSince > LANDED_SONG_WAIT_MS) {
-                        report(done);
+                        report(seen);
                         return;
                     }
                     report({ label: 'Added, waiting for the library…', state: 'pending' });
                     continue;
                 }
-                const label =
-                    job.status === 'downloading'
-                        ? 'Downloading…'
-                        : job.status === 'queued'
-                          ? 'Queued…'
-                          : 'Searching…';
-                report({ label, state: 'pending' });
+                report({ label: statusWord(job.status), state: 'pending' });
             } catch (err) {
                 failures += 1;
                 if (failures >= TRACK_POLL_MAX_FAILURES) {
@@ -214,7 +248,7 @@ const runJob = async (target: BridgeTarget, entry: Entry): Promise<void> => {
                 }
             }
         }
-        put(entry, { label: 'Timed out', state: 'error' });
+        put(entry, { label: 'Still fetching, try again', state: 'error' });
     } catch (err) {
         put(entry, {
             label: err instanceof Error ? err.message : 'Fetch failed',
@@ -239,7 +273,7 @@ export const startFetch = (target: BridgeTarget, artist: string, title: string):
     const entry: Entry = {
         artist,
         key,
-        progress: { label: 'Searching…', state: 'pending' },
+        progress: { label: 'Fetching…', state: 'pending' },
         startedAt: Date.now(),
         title,
     };

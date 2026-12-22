@@ -22,7 +22,12 @@ import {
     searchArtists,
     searchTracks,
 } from '/@/renderer/features/ndlb/bridge';
-import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import {
+    FetchAction,
+    FetchWord,
+    fetchWord,
+    InLibraryMark,
+} from '/@/renderer/features/ndlb/fetch-button';
 import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
 import { lookupOwnedSong } from '/@/renderer/features/ndlb/owned-cache';
@@ -60,7 +65,6 @@ const SearchTrackRow = ({
     target: BridgeTarget;
 }) => {
     const state = useFetchState(target.baseUrl, row.artist || '', row.title);
-    const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const fetchedSongId = done ? state?.songId || '' : '';
     const knownSongId = fetchedSongId || row.songId;
@@ -75,18 +79,24 @@ const SearchTrackRow = ({
                     {row.title}
                 </span>
                 <span className={styles.songMeta}>
-                    {row.artist ? (
-                        <button
-                            className={styles.textLink}
-                            onClick={() => onOpenArtist(row.artist as string)}
-                            title={`Open ${row.artist}`}
-                            type="button"
-                        >
-                            {row.artist}
-                        </button>
-                    ) : null}
-                    {row.artist && row.album ? ' · ' : ''}
-                    {row.album || ''}
+                    {fetchWord(state) ? (
+                        <FetchWord state={state} />
+                    ) : (
+                        <>
+                            {row.artist ? (
+                                <button
+                                    className={styles.textLink}
+                                    onClick={() => onOpenArtist(row.artist as string)}
+                                    title={`Open ${row.artist}`}
+                                    type="button"
+                                >
+                                    {row.artist}
+                                </button>
+                            ) : null}
+                            {row.artist && row.album ? ' · ' : ''}
+                            {row.album || ''}
+                        </>
+                    )}
                 </span>
             </div>
             <PreviewButton
@@ -109,20 +119,16 @@ const SearchTrackRow = ({
                 )
             ) : (
                 <>
-                    <FetchButton
-                        busy={pending}
+                    <FetchAction
                         disabled={!row.artist}
-                        done={done}
                         hint={`Download ${row.title}`}
                         onClick={() => {
                             if (row.artist) {
                                 void startFetch(target, row.artist, row.title);
                             }
                         }}
+                        state={state}
                     />
-                    {state?.state === 'error' ? (
-                        <span className={styles.requestError}>{state.label}</span>
-                    ) : null}
                 </>
             )}
         </div>

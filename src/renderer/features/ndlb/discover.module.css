@@ -1931,3 +1931,19 @@ button.albumCoverBox:not(:disabled) {
     cursor: default;
     opacity: 0.6;
 }
+
+/* The fetch state word sits in the row's meta line (not in the 24 px action slot): the lane's own
+   status ("Queued…", "Searching…", "Downloading…") dimmed like the rest of the meta, the failure
+   reason in red. The line ellipsizes it if the row is narrow. */
+.fetchWord,
+.fetchWordError {
+    overflow: hidden;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.fetchWordError {
+    color: var(--theme-colors-danger, #e5484d);
+    opacity: 1;
+}

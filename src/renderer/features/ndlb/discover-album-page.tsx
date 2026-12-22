@@ -24,7 +24,13 @@ import {
     loadBridgeTarget,
     requestMissingAlbum,
 } from '/@/renderer/features/ndlb/bridge';
-import { FetchButton, InLibraryMark } from '/@/renderer/features/ndlb/fetch-button';
+import {
+    FetchAction,
+    FetchButton,
+    FetchWord,
+    fetchWord,
+    InLibraryMark,
+} from '/@/renderer/features/ndlb/fetch-button';
 import { startFetch, useFetchState } from '/@/renderer/features/ndlb/fetch-registry';
 import { LibraryAlbumPlayButton } from '/@/renderer/features/ndlb/library-album-play-button';
 import { LibraryPlayButton } from '/@/renderer/features/ndlb/library-play-button';
@@ -86,7 +92,6 @@ const AlbumTrackRow = ({
     track: DiscoverTrack;
 }) => {
     const state = useFetchState(target?.baseUrl ?? '', artistName, track.title);
-    const pending = state?.state === 'pending';
     const done = state?.state === 'success';
     const fetchedSongId = done ? state?.songId || '' : '';
     const knownSongId = fetchedSongId || track.songId;
@@ -101,7 +106,9 @@ const AlbumTrackRow = ({
                 <span className={styles.songName} title={track.title}>
                     {track.title}
                 </span>
-                <span className={styles.songMeta}>{formatMs(track.lengthMs)}</span>
+                <span className={styles.songMeta}>
+                    {fetchWord(state) ? <FetchWord state={state} /> : formatMs(track.lengthMs)}
+                </span>
             </div>
             {remixEligible(track.lengthMs) ? (
                 <RemixRButton onOpen={() => onRemix(artistName, track.title)} title={track.title} />
@@ -118,19 +125,15 @@ const AlbumTrackRow = ({
                 )
             ) : (
                 <>
-                    <FetchButton
-                        busy={pending}
-                        done={done}
+                    <FetchAction
                         hint={`Download ${track.title}`}
                         onClick={() => {
                             if (target) {
                                 void startFetch(target, artistName, track.title);
                             }
                         }}
+                        state={state}
                     />
-                    {state?.state === 'error' ? (
-                        <span className={styles.requestError}>{state.label}</span>
-                    ) : null}
                 </>
             )}
         </div>
