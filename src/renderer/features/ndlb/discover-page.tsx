@@ -673,56 +673,8 @@ const DiscoverPage = () => {
                     </section>
 
                     <div className={styles.twoCol}>
-                        <section className={styles.section}>
-                            <div className={styles.sectionTitle}>
-                                <span>Top songs</span>
-                            </div>
-                            {topSongsQuery.isLoading ? (
-                                <Spinner container size={22} />
-                            ) : topSongsQuery.error ? (
-                                <div className={styles.empty}>
-                                    Top songs lookup failed:{' '}
-                                    {topSongsQuery.error instanceof Error
-                                        ? topSongsQuery.error.message
-                                        : 'unknown'}
-                                </div>
-                            ) : topSongs.length > 0 ? (
-                                <div>
-                                    {topSongs.map((song) => {
-                                        const key = `top|${song.artist || ''}|${song.title}`;
-
-                                        return (
-                                            <TrackRow
-                                                fetchArtist={song.artist || seedName || ''}
-                                                key={key}
-                                                onOpenArtist={openArtistName}
-                                                onRemix={(artist, title) =>
-                                                    setRemixTarget({ artist, title })
-                                                }
-                                                row={{
-                                                    album: song.album,
-                                                    artist: song.artist,
-                                                    cover: song.cover,
-                                                    deezerId: song.deezerId,
-                                                    durationMs: song.durationMs,
-                                                    owned: song.owned,
-                                                    preview: song.preview,
-                                                    songId: song.songId,
-                                                    title: song.title,
-                                                }}
-                                                serverId={serverId}
-                                                target={target}
-                                            />
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <div className={styles.empty}>No top songs for this seed.</div>
-                            )}
-                        </section>
-
-                        {/* Kept in its own column at the bottom (the owner's preferred layout); the
-                            refresh glyph re-runs the bridge's neighbour fan-out (refresh=1), a
+                        {/* Similar songs first (left column), Top songs right — the owner's layout.
+                            The refresh glyph re-runs the bridge's neighbour fan-out (refresh=1), a
                             plain query would be a cache read. */}
                         <section className={styles.section}>
                             <div className={styles.sectionTitle}>
@@ -769,6 +721,54 @@ const DiscoverPage = () => {
                                         ? `Similar songs failed: ${similarSongsQuery.data.error}`
                                         : 'No fresh similar songs for this seed (the explore engine may still be fetching it).'}
                                 </div>
+                            )}
+                        </section>
+
+                        <section className={styles.section}>
+                            <div className={styles.sectionTitle}>
+                                <span>Top songs</span>
+                            </div>
+                            {topSongsQuery.isLoading ? (
+                                <Spinner container size={22} />
+                            ) : topSongsQuery.error ? (
+                                <div className={styles.empty}>
+                                    Top songs lookup failed:{' '}
+                                    {topSongsQuery.error instanceof Error
+                                        ? topSongsQuery.error.message
+                                        : 'unknown'}
+                                </div>
+                            ) : topSongs.length > 0 ? (
+                                <div>
+                                    {topSongs.map((song) => {
+                                        const key = `top|${song.artist || ''}|${song.title}`;
+
+                                        return (
+                                            <TrackRow
+                                                fetchArtist={song.artist || seedName || ''}
+                                                key={key}
+                                                onOpenArtist={openArtistName}
+                                                onRemix={(artist, title) =>
+                                                    setRemixTarget({ artist, title })
+                                                }
+                                                row={{
+                                                    album: song.album,
+                                                    artist: song.artist,
+                                                    cover: song.cover,
+                                                    deezerId: song.deezerId,
+                                                    durationMs: song.durationMs,
+                                                    owned: song.owned,
+                                                    preview: song.preview,
+                                                    songId: song.songId,
+                                                    title: song.title,
+                                                }}
+                                                serverId={serverId}
+                                                target={target}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className={styles.empty}>No top songs for this seed.</div>
                             )}
                         </section>
                     </div>
